@@ -1,9 +1,10 @@
 'use client';
 
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useStage } from './stage';
+import { SURROUNDINGS, hasSurroundings, shopOfLight } from './surroundings';
 
 /**
  * Daylight from one side, with shadows. A staged still can ask for a front
@@ -11,8 +12,43 @@ import { useStage } from './stage';
  * side, no shadows, so an elevation reads like a drawing — the same
  * whichever way its wall faces, with the steel dark against the wall.
  */
+/**
+ * The even light. With surroundings to reflect (see surroundings.ts) they
+ * are the fill, and only a little is added, since they light a wall less
+ * than a floor. Without them it is all there is: from everywhere, and a
+ * sky from above.
+ */
+const EVEN = { reflecting: { ambient: 0.3, sky: 0 }, plain: { ambient: 0.75, sky: 0.5 } };
 /** The front light: mostly even light, which leaves bare steel darker than a painted wall. */
-const FRONT = { ambient: 1.25, sky: 0.4, direct: 0.55 };
+const FRONT = { reflecting: { ambient: 0.5, sky: 0 }, plain: { ambient: 1.25, sky: 0.4 }, direct: 0.55 };
+
+/**
+ * Gives the scene its surroundings, made once for each renderer. A metal
+ * shows only what it reflects: without them it has nothing to show and
+ * turns black.
+ */
+function Surroundings() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const shop = shopOfLight();
+    const target = pmrem.fromScene(shop, 0.03);
+    scene.environment = target.texture;
+    scene.environmentIntensity = SURROUNDINGS;
+    return () => {
+      scene.environment = null;
+      target.dispose();
+      pmrem.dispose();
+      shop.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.geometry.dispose();
+        for (const m of [o.material].flat()) m.dispose();
+      });
+    };
+  }, [gl, scene]);
+  return null;
+}
 
 export function Lights() {
   const stage = useStage();
@@ -21,11 +57,13 @@ export function Lights() {
   const ambient = useRef<THREE.AmbientLight>(null);
   const sky = useRef<THREE.HemisphereLight>(null);
   const aim = useRef(new THREE.Vector3());
+  const kind = hasSurroundings() ? 'reflecting' : 'plain';
   useFrame(({ camera }) => {
     const staged = !!stage?.frontLight;
     if (sun.current) sun.current.visible = !staged;
-    if (ambient.current) ambient.current.intensity = staged ? FRONT.ambient : 0.75;
-    if (sky.current) sky.current.intensity = staged ? FRONT.sky : 0.5;
+    const even = staged ? FRONT[kind] : EVEN[kind];
+    if (ambient.current) ambient.current.intensity = even.ambient;
+    if (sky.current) sky.current.intensity = even.sky;
     if (!front.current) return;
     front.current.visible = staged;
     if (!staged) return;
@@ -38,8 +76,9 @@ export function Lights() {
   });
   return (
     <>
-      <ambientLight ref={ambient} intensity={0.75} />
-      <hemisphereLight ref={sky} args={['#FCFBF7', '#B8B2A4', 0.5]} />
+      {kind === 'reflecting' && <Surroundings />}
+      <ambientLight ref={ambient} intensity={EVEN[kind].ambient} />
+      {kind === 'plain' && <hemisphereLight ref={sky} args={['#FCFBF7', '#B8B2A4', EVEN.plain.sky]} />}
       <directionalLight
         ref={sun}
         position={[8, 14, 6]}

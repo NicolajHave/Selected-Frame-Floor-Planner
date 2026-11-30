@@ -10,6 +10,16 @@ import type { Corner } from '@/model/geometry';
 /** The colour of a wall that is pointed out on the plan. */
 const MARK = '#B45309';
 
+/** The arrows for sliding a wall that runs along (dx, dy): they point across it. */
+function slideCursor(dx: number, dy: number): string {
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  if (ax > 2 * ay) return 'ns-resize';
+  if (ay > 2 * ax) return 'ew-resize';
+  // The plan's y runs down the screen: a wall going down to the right is crossed from top right to bottom left.
+  return dx * dy > 0 ? 'nesw-resize' : 'nwse-resize';
+}
+
 interface Props {
   room: RoomPolygon;
   view: ViewState;
@@ -20,6 +30,8 @@ interface Props {
   highlightedWall?: number | null;
   /** With a corner selected: which of its two walls turns when its angle is typed. */
   turn?: Turn | null;
+  /** Walls can be dragged in or out: say so, and show which way. */
+  slidable?: boolean;
   onPointerDownEdge: (afterCornerId: string, e: React.PointerEvent<SVGElement>) => void;
   onDoubleClickEdge?: (afterCornerId: string, e: React.MouseEvent<SVGElement>) => void;
   onPointerDownCorner: (cornerId: string, e: React.PointerEvent<SVGElement>) => void;
@@ -34,6 +46,7 @@ export function Room({
   showWallNumbers,
   highlightedWall,
   turn,
+  slidable,
   onPointerDownEdge,
   onDoubleClickEdge,
   onPointerDownCorner,
@@ -113,12 +126,16 @@ export function Room({
             y2={e.y2}
             stroke="transparent"
             strokeWidth={edgeHit}
-            style={{ cursor: 'pointer' }}
+            style={{ cursor: slidable ? slideCursor(e.x2 - e.x1, e.y2 - e.y1) : 'pointer' }}
             data-wall={e.fromId}
             onPointerDown={(ev) => onPointerDownEdge(e.fromId, ev)}
             onDoubleClick={(ev) => onDoubleClickEdge?.(e.fromId, ev)}
           >
-            <title>Click to select the wall · double-click to add a corner</title>
+            <title>
+              {slidable
+                ? 'Click to select the wall · drag to move it in or out · double-click to add a corner'
+                : 'Click to select the wall · double-click to add a corner'}
+            </title>
           </line>
           {selectedKind === 'wall' && selectedId === e.fromId && (
             <line

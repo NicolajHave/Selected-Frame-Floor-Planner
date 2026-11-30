@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { herringboneBlocks } from '@/lib/floorPaint';
 import {
   DEFAULT_FLOOR_COLOR,
   DEFAULT_WALL_COLOR,
@@ -114,4 +115,30 @@ test('a finish in words says only what it says', () => {
   expect(finishInWords({ wall: '#123abc' })).toBe('walls #123ABC');
   expect(finishInWords({ floor: { kind: 'plain' } })).toBe('Plain · Neutral');
   expect(finishInWords(undefined)).toBe('');
+});
+
+test('the herringbone covers its whole square: every spot under exactly one block', () => {
+  // 24 × 24 squares of 100 mm; a block is one by four of them.
+  const size = 240;
+  const covered = new Array<number>(24 * 24).fill(0);
+  for (const block of herringboneBlocks(size)) {
+    const [w, h] = block.standing ? [1, 4] : [4, 1];
+    const x0 = Math.round(block.x / 10);
+    const y0 = Math.round(block.y / 10);
+    for (let x = x0; x < x0 + w; x++) {
+      for (let y = y0; y < y0 + h; y++) {
+        if (x >= 0 && x < 24 && y >= 0 && y < 24) covered[y * 24 + x]! += 1;
+      }
+    }
+  }
+  expect(covered.filter((n) => n !== 1)).toEqual([]);
+  // It repeats: a block a whole square along or down is the same block.
+  const ids = new Map(herringboneBlocks(size).map((b) => [`${b.x},${b.y},${b.standing}`, b.id]));
+  for (const [at, id] of ids) {
+    const [x, y, standing] = at.split(',');
+    const along = ids.get(`${Number(x) + size},${y},${standing}`);
+    const down = ids.get(`${x},${Number(y) + size},${standing}`);
+    if (along !== undefined) expect(along, `along from ${at}`).toBe(id);
+    if (down !== undefined) expect(down, `down from ${at}`).toBe(id);
+  }
 });

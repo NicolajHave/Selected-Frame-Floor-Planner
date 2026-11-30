@@ -28,7 +28,7 @@ import { closestPointOnPolygon } from '@/geometry/insert';
 import { boundingBox } from '@/geometry/polygon';
 import { pointAtDistance, snapPoint } from '@/geometry/snap';
 import { RectDraft } from './RectDraft';
-import { openingSpan, placeOpening, projectOnWall } from '@/geometry/openings';
+import { openingSpan, placeOpening, projectOnWall, wallFrame } from '@/geometry/openings';
 import { openingType } from '@/lib/openingTypes';
 import type { Point } from '@/model/geometry';
 import type { ViewState } from '@/model/project';
@@ -150,6 +150,11 @@ export function Canvas() {
   type DragKind =
     | { type: 'pan'; startX: number; startY: number; startPanX: number; startPanY: number; right?: boolean }
     | { type: 'corner'; cornerId: string; base: RoomPolygon | null }
+    /**
+     * A wall pressed, and slid sideways once the pointer has moved: `grab` is where it was
+     * pressed, (nx, ny) the way into the room from the wall as it stood then.
+     */
+    | { type: 'wall'; cornerId: string; grab: Point; nx: number; ny: number; startX: number; startY: number; started: boolean }
     | { type: 'pillar'; id: string; offset: Point }
     | { type: 'inventory'; id: string; offset: Point }
     | { type: 'rotate'; kind: 'pillar' | 'inventory'; id: string; cx: number; cy: number }
@@ -289,6 +294,21 @@ export function Canvas() {
         // Shift: the whole room scales with the corner, in proportion.
         if (e.shiftKey && d.base?.closed) usePlannerStore.getState().scaleRoomByCorner(d.base, d.cornerId, world);
         else moveCorner(d.cornerId, world);
+      } else if (d.type === 'wall') {
+        // The button was let go somewhere the plan did not see: nothing is being dragged.
+        if (e.buttons === 0) {
+          drag.current = null;
+          return;
+        }
+        if (!d.started) {
+          // A click selects the wall; only a real drag moves it.
+          if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
+          d.started = true;
+          beginGesture();
+          (e.currentTarget as Element).setPointerCapture(e.pointerId);
+        }
+        const out = -((world.x - d.grab.x) * d.nx + (world.y - d.grab.y) * d.ny);
+        usePlannerStore.getState().slideWall(d.cornerId, out, { snap: !e.altKey });
       } else if (d.type === 'pillar') {
         updatePillar(d.id, {
           position: { x: (world.x - d.offset.x) as Mm, y: (world.y - d.offset.y) as Mm },
@@ -558,11 +578,26 @@ export function Canvas() {
     (svgRef.current as Element).setPointerCapture(pointerId);
   };
 
-  // A click selects the wall; a double-click adds a corner on it.
+  // A click selects the wall, a drag slides it in or out, a double-click adds a corner on it.
   const onPointerDownEdge = (afterCornerId: string, e: React.PointerEvent<SVGElement>) => {
     if (tool !== 'select' || !room) return;
     e.stopPropagation();
     setSelection({ kind: 'wall', id: afterCornerId });
+    const rect = getRect();
+    const frame = wallFrame(room, room.corners.findIndex((c) => c.id === afterCornerId));
+    if (e.button !== 0 || !rect || !frame) return;
+    if (pressLocked({ kind: 'wall', id: afterCornerId }, e)) return;
+    // No pointer capture yet: a press that turns out to be a (double) click must still reach the wall.
+    drag.current = {
+      type: 'wall',
+      cornerId: afterCornerId,
+      grab: eventToWorld(view, rect, e.clientX, e.clientY),
+      nx: frame.nx,
+      ny: frame.ny,
+      startX: e.clientX,
+      startY: e.clientY,
+      started: false,
+    };
   };
 
   const onDoubleClickEdge = (afterCornerId: string, e: React.MouseEvent<SVGElement>) => {
@@ -777,6 +812,7 @@ export function Canvas() {
             }
             highlightedWall={highlightedWall}
             turn={selection?.kind === 'corner' ? cornerTurn : null}
+            slidable={tool === 'select' && !project.layoutLocked && !readOnlyPlan}
             onPointerDownCorner={onPointerDownCorner}
             onPointerDownEdge={onPointerDownEdge}
             onDoubleClickEdge={onDoubleClickEdge}

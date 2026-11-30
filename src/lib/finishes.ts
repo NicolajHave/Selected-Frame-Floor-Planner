@@ -176,6 +176,12 @@ export function resolveFloor(finish: FloorFinish | undefined | null): ResolvedFl
 /** The floor of a room, and whether one was chosen at all. */
 export const roomFloor = (room: RoomPolygon | null | undefined) => resolveFloor(room?.finish?.floor);
 
+/**
+ * The Frame concept's wall colour, NCS S 1005-G30Y. A screen can only come
+ * near an NCS colour: the name is what the paint is ordered by.
+ */
+export const FRAME_WALL_COLOR = '#D9DFD5';
+
 export interface WallColor {
   id: string;
   name: string;
@@ -185,6 +191,7 @@ export interface WallColor {
 export const WALL_COLORS: readonly WallColor[] = [
   { id: 'warm-white', name: 'Warm white', color: DEFAULT_WALL_COLOR },
   { id: 'white', name: 'White', color: '#FAFAF7' },
+  { id: 'ncs-s-1005-g30y', name: 'NCS S 1005-G30Y', color: FRAME_WALL_COLOR },
   { id: 'light-grey', name: 'Light grey', color: '#D8D7D3' },
   { id: 'greige', name: 'Greige', color: '#CEC5B7' },
   { id: 'sand', name: 'Sand', color: '#D8C6A7' },
