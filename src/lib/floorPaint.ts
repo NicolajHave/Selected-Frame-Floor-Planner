@@ -120,31 +120,55 @@ function planks(ctx: Ctx, size: number, c: RGB, rand: () => number) {
   }
 }
 
+/** One parquet block of the herringbone: where its top left corner is, and which of the repeat's blocks it is. */
+export interface ParquetBlock {
+  x: number;
+  y: number;
+  /** Standing (100 wide, 400 tall) rather than lying. */
+  standing: boolean;
+  id: number;
+}
+
 /**
  * Herringbone parquet: blocks of 100 × 400 mm, each butting the side of the
  * next. One lying block H and one standing block V repeat along (−a, a)
- * and (2b, 0); a 2.4 m square holds a whole number of both.
+ * and (2b, 0); a 2.4 m square holds a whole number of both. These are all
+ * the blocks that touch the square: together they cover it, none on another.
  */
-function herringbone(ctx: Ctx, size: number, c: RGB) {
+export function herringboneBlocks(size: number): ParquetBlock[] {
   const a = size / 24;
   const b = 4 * a;
-  for (let m = -1; m <= 3; m++) {
-    for (let k = -4; k <= 27; k++) {
+  const blocks: ParquetBlock[] = [];
+  for (let k = -4; k <= 27; k++) {
+    // Each row starts a block's width further left than the one above it,
+    // so the lower rows take blocks further along to reach the right edge.
+    for (let m = Math.floor((k - 5) / 8); m <= Math.floor((24 + k) / 8); m++) {
       // The same block, a square up or along, must look the same: its looks hang on its place in the repeat.
       const id = (((k % 24) + 24) % 24) * 3 + (((m % 3) + 3) % 3);
       const ox = -k * a + m * 2 * b;
       const oy = k * a;
-      if (ox + b > 0 && ox < size && oy + a > 0 && oy < size) wood(ctx, ox, oy, b, a, c, run(id * 2 + 11));
+      if (ox + b > 0 && ox < size && oy + a > 0 && oy < size) blocks.push({ x: ox, y: oy, standing: false, id });
       const vx = ox + b;
-      if (vx + a > 0 && vx < size && oy + b > 0 && oy < size) {
-        // The standing block: a lying one, turned a quarter.
-        ctx.save();
-        ctx.translate(vx + a, oy);
-        ctx.rotate(Math.PI / 2);
-        wood(ctx, 0, 0, b, a, c, run(id * 2 + 12));
-        ctx.restore();
-      }
+      if (vx + a > 0 && vx < size && oy + b > 0 && oy < size) blocks.push({ x: vx, y: oy, standing: true, id });
     }
+  }
+  return blocks;
+}
+
+function herringbone(ctx: Ctx, size: number, c: RGB) {
+  const a = size / 24;
+  const b = 4 * a;
+  for (const block of herringboneBlocks(size)) {
+    if (!block.standing) {
+      wood(ctx, block.x, block.y, b, a, c, run(block.id * 2 + 11));
+      continue;
+    }
+    // The standing block: a lying one, turned a quarter.
+    ctx.save();
+    ctx.translate(block.x + a, block.y);
+    ctx.rotate(Math.PI / 2);
+    wood(ctx, 0, 0, b, a, c, run(block.id * 2 + 12));
+    ctx.restore();
   }
 }
 
