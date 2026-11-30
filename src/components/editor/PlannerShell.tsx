@@ -69,6 +69,7 @@ export function PlannerShell() {
 
   const { user, ready: authReady } = useCloudUser();
   const readOnly = usePlannerStore((s) => s.readOnly);
+  const demo = usePlannerStore((s) => s.demo);
   const rackBuilderOpen = usePlannerStore((s) => !!s.rackBuilder);
 
   // A ?share=… link shows that plan read-only and leaves this browser's own
@@ -284,11 +285,18 @@ export function PlannerShell() {
         </footer>
       ) : (
         <footer className="flex h-7 shrink-0 items-center justify-between border-t border-wall-200 bg-wall-50 px-4 text-[10px] uppercase tracking-widest2 text-ink-500">
-          <span>
-            Internal · MVP
-            {restored &&
-              autosave === 'saved' &&
-              (cloudLink && user && cloudLink.role !== 'viewer' ? ' · Saved in the cloud' : ' · Autosaved in this browser')}
+          <span data-testid="status-line">
+            {/* The demo shop is not saved anywhere (unless it was saved to the cloud from here): say so, not "autosaved". */}
+            {demo && !cloudLink ? (
+              'Demo shop · nothing is saved'
+            ) : (
+              <>
+                Internal · MVP
+                {restored &&
+                  autosave === 'saved' &&
+                  (cloudLink && user && cloudLink.role !== 'viewer' ? ' · Saved in the cloud' : ' · Autosaved in this browser')}
+              </>
+            )}
             {shareToken && ' · Shared plan, view only'}
             {autosave === 'failed' && (
               <span className="text-red-700"> · Autosave failed (plan too large for this browser) — use Save</span>
