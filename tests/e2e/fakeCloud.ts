@@ -74,7 +74,20 @@ export class FakeCloud {
   projects = new Map<string, Project>();
   members = new Map<string, Map<string, 'editor' | 'viewer'>>();
   /** View-only links; `expires_at` is 30 days after the link was made or renewed. */
-  links = new Map<string, { project_id: string; created_at: string; created_by_email: string; revoked: boolean; expires_at: string }>();
+  links = new Map<string, {
+    project_id: string; created_at: string; created_by_email: string; revoked: boolean; expires_at: string;
+    opens?: number; first_opened_at?: string | null; last_opened_at?: string | null;
+  }>();
+  /** Approvals, oldest first, each with the plan as it was approved (as fp_approvals). */
+  approvals: {
+    id: string; project_id: string; token: string; approved_by: string; note: string | null; approved_at: string;
+    version: number; name: string; data: unknown; mail: string | null;
+  }[] = [];
+  /** false: a database from before approvals (links then bring no version, and nothing can be approved). */
+  approvalsSupported = true;
+  /** The mail service: whether its key and sender are set, and what was handed to it. */
+  mailReady = false;
+  mails: { to: string[]; subject: string; text: string }[] = [];
   versions = new Map<string, Version[]>();
   /** The fp-drawings bucket: object name → bytes and who uploaded them. */
   files = new Map<string, { bytes: Buffer; owner: string; contentType: string }>();
@@ -164,6 +177,22 @@ export class FakeCloud {
     const l = this.links.get(token);
     if (!l || l.revoked || this.expired(l)) throw new RpcError('This link no longer works.', 'P0002');
     return l.project_id;
+  }
+
+  private approvalJson(a: FakeCloud['approvals'][number]) {
+    const { project_id: _p, token: _t, data: _d, mail: _m, ...rest } = a;
+    return rest;
+  }
+
+  /** As fp_approval_state: the latest approval, whether the plan is still that version, and the links that work. */
+  private approvalState(id: string) {
+    const p = this.projects.get(id)!;
+    const last = this.approvals.filter((a) => a.project_id === id).at(-1);
+    return {
+      approval: last ? this.approvalJson(last) : null,
+      current: !!last && last.version === p.version,
+      links: [...this.links.values()].filter((l) => l.project_id === id && !l.revoked && !this.expired(l)).length,
+    };
   }
 
   private commentsOf(id: string) {
@@ -352,7 +381,10 @@ export class FakeCloud {
         this.require(email, args.p_id, ['owner', 'editor']);
         return [...this.links]
           .filter(([, l]) => l.project_id === args.p_id && !l.revoked && !this.expired(l))
-          .map(([token, l]) => ({ token, created_at: l.created_at, created_by_email: l.created_by_email, expires_at: l.expires_at }));
+          .map(([token, l]) => ({
+            token, created_at: l.created_at, created_by_email: l.created_by_email, expires_at: l.expires_at,
+            ...(this.approvalsSupported ? { opens: l.opens ?? 0, first_opened_at: l.first_opened_at ?? null, last_opened_at: l.last_opened_at ?? null } : {}),
+          }));
       }
       case 'fp_create_link': {
         this.require(email, args.p_id, ['owner', 'editor']);
@@ -381,7 +413,72 @@ export class FakeCloud {
         if (!l || l.revoked) return null;
         if (this.expired(l)) return { expired: true };
         const p = this.projects.get(l.project_id);
-        return p ? { name: p.name, data: p.data, updated_at: p.updated_at, owner_email: p.owner_email } : null;
+        if (!p) return null;
+        const base = { name: p.name, data: p.data, updated_at: p.updated_at, owner_email: p.owner_email };
+        if (!this.approvalsSupported) return base;
+        // An opening by someone not on the plan is counted; a reload within ten minutes is the same visit.
+        const now = Date.now();
+        if (!this.role(email, p.id) && (!l.last_opened_at || Date.parse(l.last_opened_at) < now - 10 * 60 * 1000)) {
+          l.opens = (l.opens ?? 0) + 1;
+          l.first_opened_at ??= new Date(now).toISOString();
+          l.last_opened_at = new Date(now).toISOString();
+        }
+        const state = this.approvalState(p.id);
+        return { ...base, version: p.version, approval: state.approval, approved_current: state.current };
+      }
+      case 'fp_approve_shared':
+      case 'fp_list_approvals':
+      case 'fp_get_approval':
+      case 'fp_approval_states': {
+        if (!this.approvalsSupported) throw new RpcError(`Could not find the function public.${fn} in the schema cache`, 'PGRST202');
+        if (fn === 'fp_list_approvals') {
+          this.require(email, args.p_id, ['owner', 'editor', 'viewer']);
+          return {
+            ...this.approvalState(args.p_id),
+            approvals: this.approvals.filter((a) => a.project_id === args.p_id).reverse().map((a) => ({ ...this.approvalJson(a), mail: a.mail })),
+            mail_ready: this.mailReady,
+          };
+        }
+        if (fn === 'fp_get_approval') {
+          const a = this.approvals.find((x) => x.id === args.p_approval);
+          if (!a) throw new RpcError('Approval not found.', 'P0002');
+          this.require(email, a.project_id, ['owner', 'editor', 'viewer']);
+          return { ...this.approvalJson(a), data: a.data };
+        }
+        if (fn === 'fp_approval_states') {
+          if (!email || !email.endsWith('@bestseller.com')) throw new RpcError('Sign in with a confirmed @bestseller.com account.', '42501');
+          return Object.fromEntries([...this.projects.keys()].filter((id) => this.role(email, id)).map((id) => [id, this.approvalState(id)]));
+        }
+        const id = this.linkProject(args.p_token);
+        const p = this.projects.get(id)!;
+        const name = String(args.p_name ?? '').trim();
+        const note = String(args.p_note ?? '').trim() || null;
+        if (!name || name.length > 80) throw new RpcError('Give your name (up to 80 characters).', '22023');
+        if ((note ?? '').length > 1000) throw new RpcError('Keep the note under 1000 characters.', '22023');
+        if (p.version !== args.p_version) {
+          throw new RpcError('The plan was changed after you opened it. Reload the page to see it as it is now.', 'P0003');
+        }
+        const last = this.approvals.filter((a) => a.project_id === id).at(-1);
+        if (last && last.version === p.version) return this.approvalJson(last);
+        const a = {
+          id: `00000000-0000-4000-9000-${String(++this.seq).padStart(12, '0')}`, project_id: id, token: String(args.p_token), approved_by: name, note,
+          approved_at: new Date(Date.now() + this.seq).toISOString(), version: p.version, name: p.name, data: JSON.parse(JSON.stringify(p.data)),
+          mail: null as string | null,
+        };
+        this.approvals.push(a);
+        // The five latest are kept.
+        const mine = this.approvals.filter((x) => x.project_id === id);
+        this.approvals = this.approvals.filter((x) => x.project_id !== id || mine.indexOf(x) >= mine.length - 5);
+        // The mail: to the plan's owner, and whoever made the link if that is someone else.
+        if (this.mailReady) {
+          const to = [...new Set([p.owner_email, this.links.get(String(args.p_token))!.created_by_email])];
+          this.mails.push({
+            to, subject: `Approved: ${p.name}`,
+            text: `${name} approved the plan "${p.name}" on its view-only link.${note ? ` Their note: ${note}` : ''}`,
+          });
+          a.mail = 'sent';
+        } else a.mail = 'not set up';
+        return this.approvalJson(a);
       }
       case 'fp_get_shared_finish':
       case 'fp_set_shared_finish':

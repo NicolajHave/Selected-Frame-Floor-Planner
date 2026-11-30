@@ -5,6 +5,8 @@ import { usePlannerStore } from '@/store/plannerStore';
 import { getLiveLink, liveLinkAvailability } from '@/lib/cloud/liveLink';
 import { Dialog, ErrorText, FieldLabel } from '../ui/Dialog';
 import { Button } from '../ui/Button';
+import { useApprovalStatus } from '../cloud/Approval';
+import { approvedWhen } from '@/lib/cloud/approval';
 
 /**
  * Options for the presentation PDF: the draft's notes, the live 3D link
@@ -20,6 +22,8 @@ export function PdfDialog({ onClose, signedIn }: { onClose: () => void; signedIn
   const [withViews, setWithViews] = useState(true);
   const [withPrices, setWithPrices] = useState(false);
   const shared = usePlannerStore((s) => !!s.shared);
+  const approval = useApprovalStatus();
+  const approved = approval?.status === 'approved' ? approval.approval : null;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +55,8 @@ export function PdfDialog({ onClose, signedIn }: { onClose: () => void; signedIn
         liveUrl,
         views: withViews,
         prices: withPrices && !shared,
+        // Stamped when the plan on screen is the one that was approved, not one changed since.
+        approved: approved ? { by: approved.approved_by, at: approvedWhen(approved.approved_at) } : null,
         onProgress: setBusy,
       });
       setBusy(null);
@@ -109,6 +115,13 @@ export function PdfDialog({ onClose, signedIn }: { onClose: () => void; signedIn
               <span className="block text-[11px] text-ink-500">Four sides, isometric, and every wall with its heights.</span>
             </span>
           </label>
+          {approval?.approval && (
+            <p className="rounded-[2px] border border-wall-200 bg-wall-100 px-3 py-2 text-[12px] leading-relaxed text-ink-700" data-testid="pdf-approval">
+              {approved
+                ? `Stamped APPROVED: ${approved.approved_by}, ${approvedWhen(approved.approved_at)}.`
+                : 'No APPROVED stamp: the plan was changed after it was approved.'}
+            </p>
+          )}
           {!shared && (
             <label className="flex items-start gap-2 text-[13px] text-ink-900">
               <input type="checkbox" className="mt-[3px]" checked={withPrices} onChange={(e) => setWithPrices(e.target.checked)} />

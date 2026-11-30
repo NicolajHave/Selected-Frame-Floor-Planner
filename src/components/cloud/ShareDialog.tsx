@@ -7,6 +7,9 @@ import { ALLOWED_DOMAIN } from '@/lib/cloud/config';
 import { Dialog, ErrorText, inputClass } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { RoleBadge, when } from './ProjectsDialog';
+import { ApprovalSection } from './Approval';
+import { linkUse } from '@/lib/approvalStatus';
+import { useApproval } from '@/lib/cloud/approval';
 
 /** "17 Dec" — the day a link stops working. */
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -32,6 +35,8 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
     try {
       setMembers(await cloud.listMembers(projectId));
       if (canLink) setLinks(await cloud.listLinks(projectId));
+      // A link made or revoked changes whether anyone has been asked.
+      void useApproval.getState().refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load sharing.');
     }
@@ -155,8 +160,16 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
               <ul className="flex flex-col divide-y divide-wall-200" data-testid="share-links">
                 {links.map((l) => (
                   <li key={l.token} className="flex items-center gap-2 py-2">
-                    <span className="flex-1 truncate font-mono text-[11px] text-ink-700" title={shareUrl(l.token)}>
-                      …{l.token.slice(-8)} · {l.expires_at ? `expires ${day(l.expires_at)}` : when(l.created_at)}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-mono text-[11px] text-ink-700" title={shareUrl(l.token)}>
+                        …{l.token.slice(-8)} · {l.expires_at ? `expires ${day(l.expires_at)}` : when(l.created_at)}
+                      </span>
+                      {/* Only people who can make links see how they were used. */}
+                      {linkUse(l) && (
+                        <span className="block truncate text-[11px] text-ink-500" data-testid="link-use">
+                          {linkUse(l)}
+                        </span>
+                      )}
                     </span>
                     {l.expires_at && (
                       <Button
@@ -179,6 +192,8 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
             )}
           </section>
         )}
+
+        <ApprovalSection canRestore={!!canLink} />
       </div>
     </Dialog>
   );

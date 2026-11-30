@@ -205,7 +205,7 @@ interface PlannerState {
   /** Viewing without edit rights (viewer role or a share link): edits are ignored. */
   readOnly: boolean;
   /** Set while showing a plan opened from a share link. */
-  shared: { name: string; ownerEmail: string; updatedAt: string; planFinish?: RoomFinish } | null;
+  shared: { name: string; ownerEmail: string; updatedAt: string; planFinish?: RoomFinish; version?: number } | null;
 
   /** Undo stack: project snapshots before each edit, oldest first. */
   past: Project[];
@@ -2361,7 +2361,13 @@ export const usePlannerStore = create<PlannerState>()(
             s.cloud = null;
             s.readOnly = true;
             const planFinish = s.project.room?.finish;
-            s.shared = { name: sp.name, ownerEmail: sp.owner_email, updatedAt: sp.updated_at, ...(planFinish ? { planFinish } : {}) };
+            s.shared = {
+              name: sp.name,
+              ownerEmail: sp.owner_email,
+              updatedAt: sp.updated_at,
+              ...(planFinish ? { planFinish } : {}),
+              ...(typeof sp.version === 'number' ? { version: sp.version } : {}),
+            };
           }),
 
         showLinkFinish: (finish) =>

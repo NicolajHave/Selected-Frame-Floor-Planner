@@ -4,6 +4,8 @@ import { usePlannerStore } from '@/store/plannerStore';
 import { keepMine, saveAsCopy, takeTheirs } from '@/lib/cloud/sync';
 import type { CloudUser } from '@/lib/cloud/useCloudUser';
 import { when } from './ProjectsDialog';
+import { useApprovalStatus } from './Approval';
+import { approvedWhen } from '@/lib/cloud/approval';
 
 /** Conflicts, read-only notices and the shared-link header, over the canvas. */
 export function CloudBanners({ user }: { user: CloudUser | null }) {
@@ -12,6 +14,7 @@ export function CloudBanners({ user }: { user: CloudUser | null }) {
   const status = usePlannerStore((s) => s.cloudStatus);
   const shared = usePlannerStore((s) => s.shared);
   const link = usePlannerStore((s) => s.cloud);
+  const approval = useApprovalStatus();
 
   let body: React.ReactNode = null;
   let tone: 'info' | 'warning' | 'error' = 'info';
@@ -22,6 +25,10 @@ export function CloudBanners({ user }: { user: CloudUser | null }) {
         <span>
           <b className="font-medium">{shared.name}</b> · shared by {shared.ownerEmail} · updated {when(shared.updatedAt)} ·
           view only
+          {approval?.status === 'approved' && approval.approval && (
+            <span data-testid="banner-approval"> · approved by {approval.approval.approved_by}, {approvedWhen(approval.approval.approved_at)}</span>
+          )}
+          {approval?.status === 'changed' && <span data-testid="banner-approval"> · changed since it was approved</span>}
         </span>
         <a href="/" className="underline">Open your own planner</a>
       </>

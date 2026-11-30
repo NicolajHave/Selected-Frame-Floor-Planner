@@ -5,6 +5,7 @@ import { clsx } from 'clsx';
 import { usePlannerStore } from '@/store/plannerStore';
 import { useLinkFinish, type FinishTarget } from '@/lib/cloud/linkFinish';
 import { useComments } from '@/lib/cloud/comments';
+import { useApproval } from '@/lib/cloud/approval';
 import { DEFAULT_WALL_COLOR, finishInWords, overlayFinish, sameFinish } from '@/lib/finishes';
 import type { RoomFinish } from '@/model/objects';
 import { FinishPickers } from '../panels/FinishPickers';
@@ -46,7 +47,10 @@ export function LinkFinishButton() {
   return (
     <button
       onClick={() => {
-        if (!open) useComments.getState().setOpen(false);
+        if (!open) {
+          useComments.getState().setOpen(false);
+          useApproval.getState().setOpen(false);
+        }
         useLinkFinish.getState().setOpen(!open);
       }}
       aria-pressed={open}

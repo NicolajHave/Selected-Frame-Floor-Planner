@@ -28,6 +28,8 @@ import { RackBuilder } from '../racks/RackBuilder';
 import { CommentPins, CommentsButton, CommentsPanel, useCommentsSync } from '../comments/Comments';
 import type { CommentTarget } from '@/lib/cloud/comments';
 import { LinkFinishButton, LinkFinishPanel, useLinkFinishSync } from '../cloud/LinkFinish';
+import { ApproveButton, ApprovePanel, useApprovalSync } from '../cloud/Approval';
+import { useApproval } from '@/lib/cloud/approval';
 
 // Error monitoring, from the first moment: errors nothing catches are
 // reported with where the planner stood — never the plan itself.
@@ -89,6 +91,8 @@ export function PlannerShell() {
           setShareError('This view-only link has expired. Ask the person who sent it for a new one.');
         } else if (p) {
           usePlannerStore.getState().openShared(p);
+          // The link brings where the plan's approval stands; approving is of the version it brought.
+          if (typeof p.version === 'number') useApproval.getState().setTarget({ kind: 'link', token, version: p.version }, p.approval ?? null);
           // Links from the PDF open straight in 3D.
           if (new URLSearchParams(window.location.search).get('view') === '3d') {
             usePlannerStore.getState().setViewMode('3d');
@@ -117,6 +121,8 @@ export function PlannerShell() {
         ? { kind: 'member', projectId: cloudLink.projectId, canResolve: cloudLink.role !== 'viewer' }
         : null;
   useCommentsSync(commentTarget);
+  // Where the plan's approval stands, for people on it (a visitor's link brings its own).
+  useApprovalSync(user && cloudLink ? cloudLink.projectId : null, CLOUD_ENABLED && !shareToken);
   // The floor and wall colour a visitor picks on the link: theirs to choose there, a suggestion to people on the plan.
   useLinkFinishSync(
     commentTarget && (commentTarget.kind === 'link' ? commentTarget : { kind: 'member', projectId: commentTarget.projectId, canAdopt: commentTarget.canResolve }),
@@ -195,9 +201,11 @@ export function PlannerShell() {
           <div className="absolute right-3 top-3 z-10 flex items-center gap-2">
             <LinkFinishButton />
             <CommentsButton />
+            <ApproveButton />
           </div>
           <CommentsPanel />
           <LinkFinishPanel />
+          <ApprovePanel />
           <NoticeToast />
           <CloudBanners user={user} />
           {shareError && (

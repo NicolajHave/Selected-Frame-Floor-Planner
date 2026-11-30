@@ -15,8 +15,10 @@ import {
   PAPER_GREY,
   RULE,
   SAGE,
+  fit,
   font,
   num,
+  type Rgb,
 } from './style';
 
 export interface DocInfo {
@@ -25,6 +27,58 @@ export interface DocInfo {
   date: string;
   /** The plan's live 3D view, or null. */
   liveUrl: string | null;
+  /** Set when the plan in this PDF is the one that was approved: by whom and when. */
+  approved?: Approved | null;
+}
+
+export interface Approved {
+  by: string;
+  /** When, as it is to be printed. */
+  at: string;
+}
+
+/** The green of the stamp. */
+const STAMP: Rgb = [34, 122, 76];
+/** How far the stamp is turned, anticlockwise. */
+const STAMP_TURN = 6;
+
+/**
+ * A rubber stamp, centred on (cx, cy) and set at a slight angle:
+ * APPROVED in a double frame, with who approved and when beneath.
+ * `size` 1 is 76 × 27 mm.
+ */
+export function drawApprovedStamp(doc: JsPdf, cx: number, cy: number, approved: Approved, size = 1) {
+  const a = (STAMP_TURN * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  // The stamp's own frame (u to its right, v down it) on the page.
+  const at = (u: number, v: number): [number, number] => [cx + u * cos + v * sin, cy - u * sin + v * cos];
+  const frame = (w: number, h: number, line: number) => {
+    const corners = [at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2)];
+    doc.setLineWidth(line);
+    corners.forEach((c, i) => {
+      const d = corners[(i + 1) % 4]!;
+      doc.line(c[0], c[1], d[0], d[1]);
+    });
+  };
+  const w = 76 * size;
+  const h = 27 * size;
+  doc.setDrawColor(...STAMP);
+  doc.setLineCap('round');
+  frame(w, h, 1.1 * size);
+  frame(w - 3.4 * size, h - 3.4 * size, 0.3 * size);
+  doc.setLineCap('butt');
+  // Text set along the stamp, centred on it. (No letter-spacing: the word is to be found by a search of the PDF.)
+  const line = (text: string, v: number) => {
+    const [x, y] = at(-doc.getTextWidth(text) / 2, v);
+    doc.text(text, x, y, { angle: STAMP_TURN });
+  };
+  font(doc, 27 * size, 'bold', STAMP);
+  line('APPROVED', 1.4 * size);
+  font(doc, 7.5 * size, 'normal', STAMP);
+  line(fit(doc, `${approved.by} · ${approved.at}`, w - 8 * size), 8.6 * size);
+  doc.setTextColor(...INK);
+  doc.setDrawColor(...INK);
 }
 
 /** Page title, project and date top right, brand bottom right. Numbers are added last. */
@@ -32,7 +86,8 @@ export function pageFrame(doc: JsPdf, info: DocInfo, title: string, opts: { bran
   font(doc, 16);
   doc.text(title, MARGIN, MARGIN + 8);
   font(doc, 8.5, 'normal', MUTED);
-  doc.text(`${info.name} | ${info.date}`, PAGE_W - MARGIN, MARGIN + 7, { align: 'right' });
+  doc.text(headline(info), PAGE_W - MARGIN, MARGIN + 7, { align: 'right' });
+  approvedLine(doc, info);
   if (opts.brand !== false) brand(doc, 13);
   if (opts.liveLink && info.liveUrl) {
     font(doc, 8, 'normal', MUTED);
@@ -41,6 +96,20 @@ export function pageFrame(doc: JsPdf, info: DocInfo, title: string, opts: { bran
     font(doc, 8, 'normal', SAGE);
     doc.textWithLink(info.liveUrl, MARGIN + doc.getTextWidth(label) + 0.5, PAGE_H - MARGIN, { url: info.liveUrl });
   }
+}
+
+/** Top right of every page: the plan and the date. */
+const headline = (info: DocInfo) => `${info.name} | ${info.date}`;
+
+/**
+ * Under that, on the pages of an approved plan: who approved it and when.
+ * On a line of its own and no wider than the plan page's column, so a long
+ * name never runs into the drawing.
+ */
+function approvedLine(doc: JsPdf, info: DocInfo) {
+  if (!info.approved) return;
+  font(doc, 7.5, 'normal', STAMP);
+  doc.text(fit(doc, `Approved by ${info.approved.by}, ${info.approved.at}`, 88), PAGE_W - MARGIN, MARGIN + 10.8, { align: 'right' });
 }
 
 function brand(doc: JsPdf, size: number) {
@@ -66,7 +135,9 @@ type QrMatrix = { size: number; get(row: number, col: number): number };
 
 export function drawCover(doc: JsPdf, info: DocInfo, qr: QrMatrix | null) {
   font(doc, 8.5, 'normal', MUTED);
-  doc.text(`${info.name} | ${info.date}`, PAGE_W - MARGIN, MARGIN + 7, { align: 'right' });
+  doc.text(headline(info), PAGE_W - MARGIN, MARGIN + 7, { align: 'right' });
+  approvedLine(doc, info);
+  if (info.approved) drawApprovedStamp(doc, MARGIN + 62, 176, info.approved, 1.25);
 
   font(doc, 150);
   doc.text('Selected', MARGIN + 4, 84);
