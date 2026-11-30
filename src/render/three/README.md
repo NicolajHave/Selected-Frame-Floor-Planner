@@ -58,7 +58,8 @@ three/
 │   ├── InventoryMeshes.tsx  # GLB loader + placeholder boxes
 │   ├── SelectionBox.tsx     # outline around the selected object
 │   ├── useFloorDrag.ts      # select + drag along the floor plane
-│   └── Lights.tsx           # the sun, and the surroundings steel and lacquer reflect
+│   ├── Lights.tsx           # the sun, and the surroundings steel and lacquer reflect
+│   └── surroundings.ts      # those surroundings, and when a machine goes without them
 └── controls/
     └── OrbitView.tsx        # OrbitControls wrapper (no drei)
 ```

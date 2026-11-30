@@ -291,8 +291,12 @@ lacquer of the Iconic Table and Podium in NCS S 2010-G20Y at gloss 80.
 A metal shows only what it reflects, so the 3D view gives the shop
 surroundings to reflect (`Lights.tsx`: a room of light with lamp panels
 in its ceiling, which is also the fill light), and the library pictures
-are rendered under a bright sky for the same reason. After changing a
-material, build the models again and run `npm run models:compress`.
+are rendered under a bright sky for the same reason. A machine that
+draws 3D in software (a remote desktop, a test runner) would take more
+than twice as long over every picture with them: there the shop is lit
+plainly, as before, and the metals are toned down to show their colour
+(`surroundings.ts`). After changing a material, build the models again
+and run `npm run models:compress`.
 
 Where the supplier's STEP file exists, the model *is* the STEP: it is
 converted with OpenCascade (`scripts/blender/step-to-obj.mjs`, needs

@@ -4,6 +4,7 @@ import { Suspense, useMemo } from 'react';
 import * as THREE from 'three';
 import { useLoader } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { hasSurroundings, withoutSurroundings } from './surroundings';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { InventoryItem } from '@/model/objects';
 import { findAsset } from '@/lib/assetCatalog';
@@ -125,6 +126,7 @@ const withMeshopt = (loader: GLTFLoader) => {
 function GlbModel({ url }: { url: string }) {
   const gltf = useLoader(GLTFLoader, url, withMeshopt);
   const scene = useMemo(() => {
+    if (!hasSurroundings()) withoutSurroundings(gltf.scene);
     const clone = gltf.scene.clone(true);
     clone.traverse((o) => {
       if (o instanceof THREE.Mesh) {
