@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { usePlannerStore } from '@/store/plannerStore';
 
 interface Props {
   target: [number, number, number];
@@ -37,6 +38,13 @@ export function OrbitView({ target }: Props) {
     controls.target.set(...target);
     controls.update();
   }, [controls, target]);
+
+  // The guided tour lets the shop turn slowly while it is shown.
+  const spin = usePlannerStore((s) => s.spin);
+  useEffect(() => {
+    controls.autoRotate = spin;
+    controls.autoRotateSpeed = 0.9;
+  }, [controls, spin]);
 
   useFrame(() => controls.update());
 

@@ -202,6 +202,16 @@ URL. No environment variables are needed.
     **Share** also shows, for each link, how often it was opened and when
     first and last — to owners and editors only; no address or device is
     kept, and people on the plan are not counted.
+14. **Guided tour** (**File → Guided tour**, or the address `/?tour=1`):
+    a walkthrough of the whole planner on a built-in demo shop. Each step
+    puts the planner itself in a state — the room, the proposal, the 3D
+    view, the floor — lights up the part it talks about and dims the
+    rest. **→** and **←** (or the buttons) go on and back, **Esc** leaves;
+    in the 3D steps the shop can be turned meanwhile. Nothing of the demo
+    is saved, and the plan in this browser is as it was afterwards. The
+    steps are in `src/lib/tour/steps.ts`, the demo shop in
+    `src/lib/tour/demo.ts`; the pictures of the link, the approval and
+    the PDF (`public/tour`) are screenshots of that same shop.
 14. **Cloud drive** (signed in): **Plan underlay → From cloud drive…**
     is a shared place for store drawings (PDF, DWG, DXF, PNG/JPG/WebP,
     up to 50 MB each). Upload a drawing once, tagged with its shop, and

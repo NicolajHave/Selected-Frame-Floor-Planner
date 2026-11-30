@@ -1,0 +1,50 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { test, expect } from '@playwright/test';
+import { TOUR_SCENES, tourScene } from '@/lib/tour/demo';
+import { TOUR_STEPS, lightsTheStage } from '@/lib/tour/steps';
+import { layoutIssues } from '@/lib/layout';
+
+test('the demo shop: a room, then the planner\'s own layout for it, then its floor and walls', () => {
+  expect(tourScene('empty').room).toBeNull();
+  const room = tourScene('room');
+  expect(room.room!.closed).toBe(true);
+  expect(room.room!.openings.map((o) => o.kind)).toEqual(['opening', 'window']);
+  expect(room.inventory).toEqual([]);
+
+  // The layout is the proposal the planner makes for that room: a full shop, with nothing for the layout check to mark.
+  const laid = tourScene('layout');
+  expect(laid.inventory.length).toBeGreaterThan(15);
+  const names = laid.inventory.map((i) => i.name);
+  for (const expected of ['Iconic Table', 'Volume Table', 'Floor Rack 1400', 'Long Torso Female', 'Long Torso Male', 'Corona Light Logo']) expect(names).toContain(expected);
+  expect(laid.inventory.some((i) => i.modules?.length)).toBe(true);
+  expect(layoutIssues(laid, 900)).toEqual([]);
+
+  // The finished shop is the same shop: the same fixtures, on its own floor.
+  const done = tourScene('finished');
+  expect(done.inventory).toBe(laid.inventory);
+  expect(done.room!.finish).toEqual({ floor: { kind: 'herringbone', tone: 'natural-oak' }, wall: '#A8B399' });
+  expect(laid.room!.finish).toBeUndefined();
+  // And the very same each time it is asked for, so going back and forth changes nothing.
+  for (const s of TOUR_SCENES) expect(tourScene(s)).toBe(tourScene(s));
+});
+
+test('the tour\'s steps hold together', () => {
+  expect(TOUR_STEPS.length).toBeGreaterThan(10);
+  expect(new Set(TOUR_STEPS.map((s) => s.title)).size).toBe(TOUR_STEPS.length);
+  // The shop is built up as the tour goes: never a step back to an earlier moment.
+  const moments = TOUR_STEPS.map((s) => TOUR_SCENES.indexOf(s.scene));
+  expect(moments).toEqual([...moments].sort((a, b) => a - b));
+  expect(moments[0]).toBe(0);
+  for (const step of TOUR_STEPS) {
+    expect(step.text.length, step.title).toBeGreaterThan(60);
+    expect(step.text.length, step.title).toBeLessThan(260);
+    // Its picture is one that is there.
+    if (step.image) expect(fs.existsSync(path.join(process.cwd(), 'public', step.image.src)), step.image.src).toBe(true);
+    // Only the 3D view turns, and only what is lit can be handed over.
+    if (step.spin) expect(step.view).toBe('3d');
+    if (step.hands) expect(step.targets?.length).toBeGreaterThan(0);
+  }
+  expect(lightsTheStage({ ...TOUR_STEPS[0]!, targets: ['stage'] })).toBe(true);
+  expect(lightsTheStage({ ...TOUR_STEPS[0]!, targets: ['stage', 'finishes'] })).toBe(false);
+});

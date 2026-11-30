@@ -204,6 +204,10 @@ interface PlannerState {
   cloudConflict: CloudConflict | null;
   /** Viewing without edit rights (viewer role or a share link): edits are ignored. */
   readOnly: boolean;
+  /** The guided tour's demo shop is open: nothing of it is saved, in this browser or the cloud. */
+  demo: boolean;
+  /** The 3D view turns slowly by itself (the tour, while it shows the shop in 3D). */
+  spin: boolean;
   /** Set while showing a plan opened from a share link. */
   shared: { name: string; ownerEmail: string; updatedAt: string; planFinish?: RoomFinish; version?: number } | null;
 
@@ -378,6 +382,9 @@ interface PlannerState {
   markSynced: (result: SaveResult, saved: Project) => void;
   setCloudConflict: (c: CloudConflict) => void;
   openShared: (p: SharedProject) => void;
+  /** The guided tour puts its demo shop on screen, as it is at one moment of the tour. */
+  showDemo: (plan: Project) => void;
+  setSpin: (spin: boolean) => void;
   /**
    * On a share link: show the floor and wall colour a visitor chose, laid
    * over the plan's own (null: the plan's own again). Nothing is saved.
@@ -641,6 +648,8 @@ export const usePlannerStore = create<PlannerState>()(
         cloudError: null,
         cloudConflict: null,
         readOnly: false,
+        demo: false,
+        spin: false,
         shared: null,
         calibration: null,
         wallDraft: null,
@@ -2368,6 +2377,27 @@ export const usePlannerStore = create<PlannerState>()(
               ...(planFinish ? { planFinish } : {}),
               ...(typeof sp.version === 'number' ? { version: sp.version } : {}),
             };
+          }),
+
+        showDemo: (plan) =>
+          setState((s) => {
+            // A copy: the demo can be changed on screen without changing what the tour starts from.
+            s.project = JSON.parse(JSON.stringify(plan)) as Project;
+            s.past = [];
+            s.future = [];
+            s.selection = null;
+            s.multi = [];
+            s.tool = 'select';
+            s.notice = null;
+            s.cloud = null;
+            s.readOnly = false;
+            s.shared = null;
+            s.demo = true;
+          }),
+
+        setSpin: (spin) =>
+          setState((s) => {
+            s.spin = spin;
           }),
 
         showLinkFinish: (finish) =>

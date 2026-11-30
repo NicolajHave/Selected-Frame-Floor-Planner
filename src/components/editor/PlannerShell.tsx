@@ -30,6 +30,8 @@ import type { CommentTarget } from '@/lib/cloud/comments';
 import { LinkFinishButton, LinkFinishPanel, useLinkFinishSync } from '../cloud/LinkFinish';
 import { ApproveButton, ApprovePanel, useApprovalSync } from '../cloud/Approval';
 import { useApproval } from '@/lib/cloud/approval';
+import { DemoBanner, Tour } from '../tour/Tour';
+import { isTourUrl, useTour } from '@/lib/tour/tour';
 
 // Error monitoring, from the first moment: errors nothing catches are
 // reported with where the planner stood — never the plan itself.
@@ -75,6 +77,16 @@ export function PlannerShell() {
   const [shareError, setShareError] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
   useEffect(() => {
+    // The guided tour runs on its own demo shop. Like a shared plan, it leaves this
+    // browser's own autosaved plan untouched: nothing of the demo is saved.
+    if (isTourUrl()) {
+      usePlannerStore.persist.setOptions({
+        storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      });
+      useTour.getState().start();
+      setRestored(true);
+      return;
+    }
     const token = CLOUD_ENABLED ? new URLSearchParams(window.location.search).get('share') : null;
     if (!token) {
       void Promise.resolve(usePlannerStore.persist.rehydrate()).finally(() => setRestored(true));
@@ -173,6 +185,7 @@ export function PlannerShell() {
         {/* Asset library */}
         <aside
           data-testid="library-panel"
+          data-tour="library"
           className={clsx(
             'shrink-0 overflow-hidden border-r border-wall-200 bg-wall-50',
             narrow
@@ -186,7 +199,7 @@ export function PlannerShell() {
         </aside>
 
         {/* Canvas stage */}
-        <div ref={stageRef} data-stage className="relative min-w-0 flex-1 bg-wall-100">
+        <div ref={stageRef} data-stage data-tour="stage" className="relative min-w-0 flex-1 bg-wall-100">
           {is3d ? (
             <ThreeCanvas />
           ) : (
@@ -208,6 +221,7 @@ export function PlannerShell() {
           <ApprovePanel />
           <NoticeToast />
           <CloudBanners user={user} />
+          <DemoBanner />
           {shareError && (
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-wall-100/90">
               <div role="alert" className="max-w-sm rounded-[2px] border border-wall-200 bg-wall-50 p-5 text-center shadow-panel">
@@ -292,6 +306,7 @@ export function PlannerShell() {
           <span>{is3d ? '3D View · m · drag to move, orbit to look around' : '2D Plan · mm · 1:1 world coordinates'}</span>
         </footer>
       )}
+      <Tour />
     </div>
   );
 }

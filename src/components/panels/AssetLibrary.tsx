@@ -151,9 +151,17 @@ interface OpenGroups {
   ids: Set<string>;
 }
 
+/** In the guided tour's demo the catalogue is open where its pictures are; what is folded there is not remembered. */
+const DEMO_OPEN = ['cat:Wall Units', 'cat:Racks', 'cat:Tables'];
+
 function useOpenGroups() {
+  const demo = usePlannerStore((s) => s.demo);
   const [state, setState] = useState<OpenGroups>({ all: false, ids: new Set() });
   useEffect(() => {
+    if (demo) {
+      setState({ all: false, ids: new Set(DEMO_OPEN) });
+      return;
+    }
     try {
       const raw = localStorage.getItem(OPEN_KEY);
       if (raw) {
@@ -163,7 +171,7 @@ function useOpenGroups() {
     } catch {
       /* nothing remembered */
     }
-  }, []);
+  }, [demo]);
   const isOpen = (id: string) => (state.all ? !state.ids.has(id) : state.ids.has(id));
   const toggle = (id: string) =>
     setState((prev) => {
@@ -171,7 +179,7 @@ function useOpenGroups() {
       if (ids.has(id)) ids.delete(id);
       else ids.add(id);
       try {
-        localStorage.setItem(OPEN_KEY, JSON.stringify({ all: prev.all, ids: [...ids] }));
+        if (!demo) localStorage.setItem(OPEN_KEY, JSON.stringify({ all: prev.all, ids: [...ids] }));
       } catch {
         /* private mode: just not remembered */
       }
