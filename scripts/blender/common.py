@@ -12,19 +12,31 @@ import bmesh
 
 MM = 0.001
 
-# Materials tuned for the planner's lighting (no environment map): metals
-# stay well below metallic 1 or they render near-black in the browser.
+
+def srgb(code, alpha=1.0):
+    """A colour as it reads on screen ('#RRGGBB') as Blender's linear RGBA."""
+    def lin(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return tuple(lin(int(code[i:i + 2], 16) / 255) for i in (1, 3, 5)) + (alpha,)
+
+
+# The planner's 3D view gives these a bright shop to reflect (Lights.tsx), so
+# a metal is a metal here: nearly white, and shown by what it reflects.
 MATERIALS = {
-    'steel': dict(color=(0.84, 0.85, 0.86, 1), metallic=0.3, roughness=0.34),
-    'steel_dark': dict(color=(0.55, 0.56, 0.57, 1), metallic=0.5, roughness=0.35),
-    'laminate': dict(color=(0.86, 0.86, 0.86, 1), metallic=0.25, roughness=0.38),
-    'oak': dict(color=(0.80, 0.60, 0.33, 1), metallic=0.0, roughness=0.62),
-    # No reflections in the planner: a light, cool grey reads as mirror.
-    'mirror': dict(color=(0.86, 0.90, 0.93, 1), metallic=0.15, roughness=0.05),
+    # Brushed steel: the frames, rails and posts.
+    'steel': dict(color=srgb('#E6E8EB'), metallic=0.9, roughness=0.3),
+    # Bolts, plinths and stands: the same steel, a shade darker.
+    'steel_dark': dict(color=srgb('#BEC1C4'), metallic=0.9, roughness=0.36),
+    # Stainless steel laminate, brushed (shelves and the Volume table).
+    'laminate': dict(color=srgb('#E8EAEC'), metallic=0.9, roughness=0.24),
+    # Oiled oak.
+    'oak': dict(color=srgb('#C4A074'), metallic=0.0, roughness=0.5),
+    # Half a mirror: a real one shows the bright shop round it, which this stands in for.
+    'mirror': dict(color=srgb('#F2F6FA'), metallic=0.55, roughness=0.03),
     'acrylic': dict(color=(0.93, 0.96, 0.97, 0.35), metallic=0.0, roughness=0.05),
-    'mdf_paint': dict(color=(0.80, 0.82, 0.74, 1), metallic=0.0, roughness=0.5),
-    # Lacquered MDF, NCS S 2010-G20Y gloss 80 (Iconic table and podium).
-    'mint_gloss': dict(color=(0.78, 0.86, 0.80, 1), metallic=0.0, roughness=0.22),
+    # Lacquered MDF, NCS S 2010-G20Y at gloss 80 (Iconic table and podium).
+    # The trace of metal is for the gloss: it lets the lacquer show the lamps.
+    'mint_gloss': dict(color=srgb('#B1BFAE'), metallic=0.1, roughness=0.08),
     'screen': dict(color=(0.05, 0.05, 0.06, 1), metallic=0.2, roughness=0.15),
     'leather': dict(color=(0.13, 0.16, 0.12, 1), metallic=0.0, roughness=0.7),
     'linen': dict(color=(0.86, 0.76, 0.60, 1), metallic=0.0, roughness=0.85),

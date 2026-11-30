@@ -61,7 +61,8 @@ URL. No environment variables are needed.
    **Floor & walls** (in the panel with nothing selected, or with the
    room selected): the kind of floor — wood, herringbone, concrete,
    tiles, linoleum, terrazzo, carpet — in one of its colours or one of
-   your own, and the colour of the walls; a wall can have its own colour
+   your own, and the colour of the walls (the list has the concept's own
+   wall colour, NCS S 1005-G30Y); a wall can have its own colour
    (click it). They show in the 3D view and the PDF's pictures.
    Someone with a **view-only link** can choose them too, with "Floor &
    walls" above the plan: for their own view, kept with the link, and
@@ -282,6 +283,16 @@ a script in `scripts/blender/`; build them with Blender as a Python module
     python scripts/blender/build.py --plan     # plus the top view for the 2D plan → src/lib/planShapes.json (pip install shapely)
 
 `scripts/generate-assets.mjs` skips every item that has a Blender script.
+
+The materials are set in one place, `scripts/blender/common.py`, as the
+colours read on screen: brushed steel for the frames, brushed stainless
+steel laminate for shelves and the Volume Table, oiled oak, and the
+lacquer of the Iconic Table and Podium in NCS S 2010-G20Y at gloss 80.
+A metal shows only what it reflects, so the 3D view gives the shop
+surroundings to reflect (`Lights.tsx`: a room of light with lamp panels
+in its ceiling, which is also the fill light), and the library pictures
+are rendered under a bright sky for the same reason. After changing a
+material, build the models again and run `npm run models:compress`.
 
 Where the supplier's STEP file exists, the model *is* the STEP: it is
 converted with OpenCascade (`scripts/blender/step-to-obj.mjs`, needs

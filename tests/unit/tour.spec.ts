@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 import { TOUR_SCENES, tourScene } from '@/lib/tour/demo';
 import { TOUR_STEPS, lightsTheStage } from '@/lib/tour/steps';
 import { layoutIssues } from '@/lib/layout';
+import { wallColorName } from '@/lib/finishes';
 
 test('the demo shop: a room, then the planner\'s own layout for it, then its floor and walls', () => {
   expect(tourScene('empty').room).toBeNull();
@@ -23,7 +24,8 @@ test('the demo shop: a room, then the planner\'s own layout for it, then its flo
   // The finished shop is the same shop: the same fixtures, on its own floor.
   const done = tourScene('finished');
   expect(done.inventory).toBe(laid.inventory);
-  expect(done.room!.finish).toEqual({ floor: { kind: 'herringbone', tone: 'natural-oak' }, wall: '#A8B399' });
+  expect(done.room!.finish).toEqual({ floor: { kind: 'herringbone', tone: 'natural-oak' }, wall: '#D9DFD5' });
+  expect(wallColorName(done.room!.finish!.wall!)).toBe('NCS S 1005-G30Y');
   expect(laid.room!.finish).toBeUndefined();
   // And the very same each time it is asked for, so going back and forth changes nothing.
   for (const s of TOUR_SCENES) expect(tourScene(s)).toBe(tourScene(s));

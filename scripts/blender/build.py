@@ -146,8 +146,30 @@ def thumbnail(path, width=360, height=192, top=False):
     bpy.context.active_object.is_shadow_catcher = True
     world = bpy.data.worlds.new('thumb')
     world.use_nodes = True
-    world.node_tree.nodes['Background'].inputs['Color'].default_value = (1, 1, 1, 1)
-    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.55
+    nt = world.node_tree
+    even = nt.nodes['Background']
+    even.inputs['Color'].default_value = (1, 1, 1, 1)
+    even.inputs['Strength'].default_value = 0.55
+    # What a metal or a lacquer reflects is not that even white, or it would show
+    # nothing: a bright sky over a dark ground, so steel reads as steel on the card.
+    coord = nt.nodes.new('ShaderNodeTexCoord')
+    split = nt.nodes.new('ShaderNodeSeparateXYZ')
+    ramp = nt.nodes.new('ShaderNodeMapRange')
+    ramp.inputs['From Min'].default_value = -0.1
+    ramp.inputs['From Max'].default_value = 0.6
+    ramp.inputs['To Min'].default_value = 0.1
+    ramp.inputs['To Max'].default_value = 1.15
+    mirrored = nt.nodes.new('ShaderNodeBackground')
+    mirrored.inputs['Color'].default_value = (1, 1, 1, 1)
+    ray = nt.nodes.new('ShaderNodeLightPath')
+    mix = nt.nodes.new('ShaderNodeMixShader')
+    nt.links.new(coord.outputs['Generated'], split.inputs[0])
+    nt.links.new(split.outputs['Z'], ramp.inputs['Value'])
+    nt.links.new(ramp.outputs['Result'], mirrored.inputs['Strength'])
+    nt.links.new(ray.outputs['Is Glossy Ray'], mix.inputs['Fac'])
+    nt.links.new(even.outputs['Background'], mix.inputs[1])
+    nt.links.new(mirrored.outputs['Background'], mix.inputs[2])
+    nt.links.new(mix.outputs['Shader'], nt.nodes['World Output'].inputs['Surface'])
     scene.world = world
     bpy.ops.object.light_add(type='AREA', location=(centre.x - 2.5, centre.y - 4, hi.z + 3.5))
     light = bpy.context.active_object
@@ -189,7 +211,7 @@ def thumbnail(path, width=360, height=192, top=False):
     cam.location = centre + view * dist
 
     scene.view_settings.view_transform = 'AgX'
-    scene.view_settings.look = 'AgX - Medium High Contrast'
+    scene.view_settings.look = 'AgX - Punchy'
     scene.render.engine = 'CYCLES'
     scene.cycles.samples = 32
     scene.cycles.device = 'CPU'

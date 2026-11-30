@@ -2,6 +2,7 @@ import type { Project } from '@/model/project';
 import type { Mm } from '@/model/units';
 import { proposeLayout } from '@/lib/autoLayout';
 import { CURRENT_SCHEMA } from '@/lib/schema';
+import { FRAME_WALL_COLOR } from '@/lib/finishes';
 
 /**
  * The demo shop of the guided tour, at four moments: nothing drawn yet,
@@ -61,7 +62,7 @@ function withLayout(): Project {
 /** The shop's own floor and walls: nothing else changes, the same fixtures stand on it. */
 const finished = (): Project => {
   const laid = tourScene('layout');
-  return { ...laid, room: { ...laid.room!, finish: { floor: { kind: 'herringbone', tone: 'natural-oak' }, wall: '#A8B399' } } };
+  return { ...laid, room: { ...laid.room!, finish: { floor: { kind: 'herringbone', tone: 'natural-oak' }, wall: FRAME_WALL_COLOR } } };
 };
 
 const BUILD: Record<TourScene, () => Project> = { empty: emptyPlan, room: withRoom, layout: withLayout, finished };
