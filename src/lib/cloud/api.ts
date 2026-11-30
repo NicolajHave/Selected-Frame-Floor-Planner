@@ -2,6 +2,7 @@
 
 import type { Project } from '@/model/project';
 import { supabase } from './client';
+import type { Approval } from '../approvalStatus';
 import { ALLOWED_DOMAIN } from './config';
 
 export type CloudRole = 'owner' | 'editor' | 'viewer';
@@ -38,6 +39,10 @@ export interface ShareLink {
   created_by_email: string;
   /** When the link stops working (30 days after it was made or renewed). */
   expires_at?: string;
+  /** How often it was opened by someone not on the plan, and when first and last (owners and editors only). */
+  opens?: number;
+  first_opened_at?: string | null;
+  last_opened_at?: string | null;
 }
 
 /** A saved price list (see lib/cloud/priceList.ts). */
@@ -92,6 +97,10 @@ export interface SharedProject {
   data: Project;
   updated_at: string;
   owner_email: string;
+  /** The plan's cloud version, and where its approval stands (absent with a database from before approvals). */
+  version?: number;
+  approval?: Approval | null;
+  approved_current?: boolean;
 }
 
 /** Calls one of the fp_* database functions; errors become readable Errors. */

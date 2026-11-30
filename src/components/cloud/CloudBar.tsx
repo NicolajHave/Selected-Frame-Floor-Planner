@@ -13,6 +13,7 @@ import { SignInDialog } from './SignInDialog';
 import { ProjectsDialog } from './ProjectsDialog';
 import { ShareDialog } from './ShareDialog';
 import { VersionsDialog } from './VersionsDialog';
+import { ApprovalStatusText } from './Approval';
 
 const time = (iso: string | null) =>
   iso ? new Date(iso).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -47,6 +48,7 @@ export function CloudStatus({ user, ready }: { user: CloudUser | null; ready: bo
       )}
     >
       {text}
+      <ApprovalStatusText />
       {status === 'error' && user && (
         <button className="ml-1 underline" onClick={() => void saveNow()}>
           Retry

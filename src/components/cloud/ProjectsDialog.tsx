@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { usePlannerStore } from '@/store/plannerStore';
 import { cloud, type CloudProjectSummary, type CloudRole } from '@/lib/cloud/api';
+import { STATUS_LABEL, approvalApi, approvalStatus, approvedWhen, type Approval } from '@/lib/cloud/approval';
 import { createCloudProject, settleDrawing } from '@/lib/cloud/sync';
 import type { CloudUser } from '@/lib/cloud/useCloudUser';
 import { Dialog, ErrorText } from '../ui/Dialog';
@@ -13,6 +14,27 @@ export const when = (iso: string) =>
   new Date(iso).toLocaleString('da-DK', { dateStyle: 'short', timeStyle: 'short' });
 
 const ROLE_LABEL: Record<CloudRole, string> = { owner: 'Owner', editor: 'Can edit', viewer: 'View only' };
+
+/** Where a plan's approval stands, in the list of plans. Nothing for a plan nobody was asked about. */
+function ApprovalBadge({ state, version }: { state?: { approval: Approval | null; links: number }; version: number }) {
+  if (!state) return null;
+  const status = approvalStatus(state.approval, version, state.links);
+  if (status === 'draft') return null;
+  return (
+    <span
+      data-testid="approval-badge"
+      title={state.approval ? `${state.approval.approved_by}, ${approvedWhen(state.approval.approved_at)}` : 'A view-only link is out'}
+      className={clsx(
+        'rounded-[2px] px-1.5 py-px text-[9px] font-medium uppercase tracking-widest2',
+        status === 'approved' && 'bg-sage-500 text-wall-50',
+        status === 'changed' && 'bg-amber-100 text-amber-950',
+        status === 'awaiting' && 'bg-wall-200 text-ink-700',
+      )}
+    >
+      {STATUS_LABEL[status]}
+    </span>
+  );
+}
 
 export function RoleBadge({ role }: { role: CloudRole }) {
   return (
@@ -36,12 +58,16 @@ export function ProjectsDialog({ user, onClose }: { user: CloudUser; onClose: ()
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [states, setStates] = useState<Awaited<ReturnType<typeof approvalApi.states>>>({});
+
   const refresh = useCallback(async () => {
     try {
       setList(await cloud.listProjects());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load your plans.');
     }
+    // Where each plan's approval stands: good to see, never in the way of the list.
+    approvalApi.states().then(setStates, () => {});
   }, []);
 
   useEffect(() => {
@@ -144,6 +170,7 @@ export function ProjectsDialog({ user, onClose }: { user: CloudUser; onClose: ()
                       <span className="flex items-center gap-2">
                         <span className="truncate text-[13px] text-ink-900">{p.name}</span>
                         <RoleBadge role={p.role} />
+                        <ApprovalBadge state={states[p.id]} version={p.version} />
                         {current && <span className="text-[10px] text-ink-500">open now</span>}
                       </span>
                       <span className="text-[11px] text-ink-500">

@@ -25,6 +25,7 @@ import { INK, MARGIN, MUTED, PAGE_H, PAGE_W, SAGE, fit, font, num, today } from 
 import { resolveSrc } from './assets';
 import {
   VIEW_BOX,
+  drawApprovedStamp,
   drawConceptPage,
   drawCover,
   drawElevationPages,
@@ -32,6 +33,7 @@ import {
   elevationLayout,
   numberPages,
   pageFrame,
+  type Approved,
   type DocInfo,
 } from './pdf/pages';
 
@@ -64,6 +66,8 @@ export interface PdfOptions {
   views?: boolean;
   /** Unit and total prices in the parts list (internal: off by default). */
   prices?: boolean;
+  /** The plan being printed is the one that was approved: it is stamped, with who and when. */
+  approved?: Approved | null;
   onProgress?: (message: string) => void;
 }
 
@@ -80,7 +84,7 @@ export async function buildPlanPdf(project: Project, opts: PdfOptions): Promise<
   const variant = activeVariantName(project);
   const title = `${project.name || 'Untitled plan'}${variant ? ` · ${variant}` : ''}`;
   doc.setProperties({ title: `${title} — shop plan`, creator: 'Selected Frame Shop Planner' });
-  const info: DocInfo = { name: title, date: today(), liveUrl: opts.liveUrl ?? null };
+  const info: DocInfo = { name: title, date: today(), liveUrl: opts.liveUrl ?? null, approved: opts.approved ?? null };
 
   const parts = buildPartsList(project.inventory);
   // Fixtures are numbered by parts-list row; wall racks are R1, R2, …
@@ -226,7 +230,7 @@ function drawPlanPage(
           empty: 'No electrical points.',
           more: 'see the elevations',
         })
-      : drawColumn(doc, project, parts, scale);
+      : drawColumn(doc, project, parts, scale, undefined, info.approved ?? null);
 
   // World extent of everything that gets drawn
   const pts: Point[] = [];
@@ -715,6 +719,8 @@ function drawColumn(
     empty: 'No fixtures placed.',
     more: 'see the parts list',
   },
+  /** The plan is the approved one: the title block says so, with the stamp. */
+  approved: Approved | null = null,
 ) {
   const x = PAGE_W - MARGIN - COLUMN;
   let y = MARGIN + HEADER;
@@ -726,9 +732,10 @@ function drawColumn(
   doc.text(legend.heading, x, y);
   y += 6;
 
-  // The title block grows upwards by a row for each finish chosen.
+  // The title block grows upwards by a row for each finish chosen, and for the stamp of an approved plan.
   const finishes = finishFacts(project.room);
-  const titleTop = PAGE_H - MARGIN - 62 - 6 * finishes.length;
+  const STAMP_H = 30;
+  const titleTop = PAGE_H - MARGIN - 62 - 6 * finishes.length - (approved ? 6 + STAMP_H : 0);
   const rowH = 6.2;
   const entries = legend.rows;
   const fits = Math.max(0, Math.floor((titleTop - y - 8) / rowH));
@@ -762,6 +769,7 @@ function drawColumn(
     ['Wall length', room ? `${num(walls / 1000, 2, true)} m` : '—'],
     ['Wall height', room ? wallHeightLabel(room) : '—'],
     ...finishes,
+    ...(approved ? ([['Approved', `${approved.by} · ${approved.at}`]] as [string, string][]) : []),
     ['Fixtures', `${parts.totalUnits} units · ${num(parts.totalWeightKg, 1)} kg`],
     ['Hanger capacity', parts.totalHangers ? num(parts.totalHangers) : '—'],
     ['Shelf metres', parts.totalShelfMeters ? `${num(parts.totalShelfMeters, 2, true)} m` : '—'],
@@ -780,6 +788,7 @@ function drawColumn(
     doc.text(fit(doc, v, COLUMN - 36), x + 33, ty);
     ty += 6;
   }
+  if (approved) drawApprovedStamp(doc, x + COLUMN / 2, PAGE_H - MARGIN - 8 - STAMP_H / 2, approved, 0.95);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.text('Selected Frame · Shop Planner', x + 3, PAGE_H - MARGIN - 2.5);

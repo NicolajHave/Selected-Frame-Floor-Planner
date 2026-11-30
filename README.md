@@ -188,6 +188,20 @@ URL. No environment variables are needed.
     layout on screen) — it shows as a numbered pin. Owners and editors
     **Resolve** comments (and can reopen them). New comments are fetched
     every 30 seconds.
+14. **Approval** (view-only links): whoever opens the link can press
+    **Approve**, give their name and a note if they like, and so approve
+    the plan exactly as they see it. The plan is kept as it was approved
+    (the five latest approvals); **Share → Approval** shows who and when,
+    and **Open this version** puts the plan back as it was then. Nothing
+    is locked: change the plan and it says "Changed since approval" — under
+    its name, in the list of cloud plans and on the link, where it can be
+    approved again. The PDF of an approved plan carries an **APPROVED**
+    stamp with who and when; a plan changed since is not stamped. With a
+    mail service set up (see `supabase/migrations/*_fp_approvals.sql`),
+    the owner and whoever made the link get a mail on approval.
+    **Share** also shows, for each link, how often it was opened and when
+    first and last — to owners and editors only; no address or device is
+    kept, and people on the plan are not counted.
 14. **Cloud drive** (signed in): **Plan underlay → From cloud drive…**
     is a shared place for store drawings (PDF, DWG, DXF, PNG/JPG/WebP,
     up to 50 MB each). Upload a drawing once, tagged with its shop, and
