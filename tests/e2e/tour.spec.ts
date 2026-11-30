@@ -87,6 +87,8 @@ test('going back shows the shop as it was; nothing under the shade can be used; 
   await expect(page.getByTestId('tour')).toHaveCount(0);
   const banner = page.getByTestId('demo-banner');
   await expect(banner).toContainText('Demo shop · try anything: nothing here is saved');
+  // The foot of the planner says the same, not that the plan is autosaved.
+  await expect(page.getByTestId('status-line')).toHaveText(/^Demo shop · nothing is saved/);
   // The demo is the planner itself: it can be worked in.
   await page.getByRole('button', { name: '2D Plan' }).click();
   await page.getByRole('button', { name: 'File' }).click();
