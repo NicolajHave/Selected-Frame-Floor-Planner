@@ -42,6 +42,7 @@ import { scaleRoomByCorner as scaleRoom, setCornerAngle as turnWall, type Turn }
 import { boxOf, snapToObjects, squareAngle, type SnapGuide } from '@/geometry/objectSnap';
 import { DEFAULT_MIN_AISLE, innerOutline } from '@/lib/layout';
 import { setWallLength as resizeWall } from '@/geometry/walls';
+import { moveWall, snapWallMove } from '@/lib/wallMove';
 import { wallHeightNear } from '@/geometry/wallStyle';
 import {
   MIN_OPENING_WIDTH,
@@ -298,6 +299,14 @@ interface PlannerState {
   setCornerAngle: (cornerId: string, degrees: number) => void;
   /** Shift-drag of a corner: the whole room scales evenly from `base` (the room when the drag began). */
   scaleRoomByCorner: (base: RoomPolygon, cornerId: string, p: Point) => void;
+  /**
+   * Move the wall that starts at `cornerId` sideways, `out` mm outwards
+   * (inwards when negative): its neighbours follow along their own lines, so
+   * every corner keeps its angle. Through a drag `out` is measured from where
+   * the wall stood when the drag began. Lands on the grid when grid snapping
+   * is on, unless `snap` is false (a typed distance).
+   */
+  slideWall: (cornerId: string, out: number, opts?: { snap?: boolean }) => void;
   insertCorner: (afterCornerId: string, p: Point) => void;
   deleteCorner: (cornerId: string) => void;
   updateRoomMeta: (patch: Partial<Pick<RoomPolygon, 'wallThickness' | 'wallHeight'>>) => void;
@@ -555,6 +564,9 @@ function detach(s: Draft<PlannerState>): void {
 
 /** Project as it stood when the current gesture began; null outside a gesture. */
 let gestureStart: Project | null = null;
+
+/** The corners a wall drag may add (see slideWall): the same two through the whole drag. */
+let slideCorners: [string, string] | null = null;
 
 /**
  * Every action leaves its name — never what it was given — on the trail an
@@ -1392,6 +1404,7 @@ export const usePlannerStore = create<PlannerState>()(
         endGesture: () => {
           const start = gestureStart;
           gestureStart = null;
+          slideCorners = null;
           if (!start || start === get().project) return;
           set((s) => {
             s.past.push(start);
@@ -1571,6 +1584,28 @@ export const usePlannerStore = create<PlannerState>()(
             if (!s.project.room || layoutBlocked(s)) return;
             record(s);
             s.project.room = scaleRoom(base, cornerId, p);
+            touch(s.project);
+          }),
+
+        slideWall: (cornerId, out, opts) =>
+          set((s) => {
+            if (!s.project.room || layoutBlocked(s)) return;
+            // Through a drag the wall is moved from where it stood when the drag began, every time.
+            const base = gestureStart ?? get().project;
+            const from = base.room;
+            const index = from ? from.corners.findIndex((c) => c.id === cornerId) : -1;
+            if (!from || index < 0) return;
+            const ids = gestureStart ? (slideCorners ??= [newId('cor'), newId('cor')]) : ([newId('cor'), newId('cor')] as const);
+            const by = opts?.snap !== false && s.view.snapToGrid ? snapWallMove(from, index, out, s.view.gridSize) : out;
+            const move = moveWall(base, cornerId, by, ids);
+            // Dragged back to where it was: the plan as it stood. Otherwise nothing to do.
+            if (!move && !gestureStart) return;
+            record(s);
+            s.project.room = move ? move.room : from;
+            s.project.inventory = move ? move.inventory : base.inventory;
+            const electrical = move ? move.electrical : base.electrical;
+            if (electrical) s.project.electrical = electrical;
+            s.selection = { kind: 'wall', id: move ? move.wallId : cornerId };
             touch(s.project);
           }),
 

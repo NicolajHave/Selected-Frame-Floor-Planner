@@ -53,7 +53,15 @@ URL. No environment variables are needed.
    wall absorbs the change. **Click a wall** to give it its own height,
    make it **transparent** (glass or an open side: dashed on the plan,
    see-through in 3D) or add a door or window to it. Double-click a wall
-   to add a corner there. **Click a corner** to type its angle (the one
+   to add a corner there. **Drag a wall** to move it in or out (or type
+   the distance in its panel): it stays parallel and the walls beside it
+   grow or shrink along their own lines to meet it, so every corner
+   keeps its angle. Doors, windows and wall points stay where they are;
+   fixtures standing against the wall go with it. A stretch of a
+   straight wall (between two added corners) comes out square, as a bay
+   or a niche, and goes again when it is dragged back into line. `Alt`
+   leaves the grid out of it.
+   **Click a corner** to type its angle (the one
    inside the room): choose which of its two walls turns — it is marked
    on the plan — and it turns about the corner, its far end following
    the wall beyond, which keeps its direction (or tick that the wall

@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { usePlannerStore } from '@/store/plannerStore';
 import type { Mm } from '@/model/units';
 import { openingSpan, wallFrame } from '@/geometry/openings';
@@ -24,6 +25,8 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
   const setSelection = usePlannerStore((s) => s.setSelection);
   const beginGesture = usePlannerStore((s) => s.beginGesture);
   const endGesture = usePlannerStore((s) => s.endGesture);
+  const slideWall = usePlannerStore((s) => s.slideWall);
+  const [by, setBy] = useState(100);
   const index = room?.corners.findIndex((c) => c.id === cornerId) ?? -1;
   const w = room ? wallFrame(room, index) : null;
   if (!room || !w) return null;
@@ -76,6 +79,25 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
           ) : (
             'Same as the room’s walls until you change it here.'
           )}
+        </p>
+      </Section>
+
+      <div className="h-px bg-wall-200" />
+
+      <Section title="Move">
+        <div className="flex items-end gap-1" data-testid="wall-move">
+          <NumberField label="Distance" unit="mm" value={by} step={50} min={1} onCommit={setBy} className="min-w-0 flex-1" />
+          <Button variant="subtle" className="justify-center" onClick={() => slideWall(cornerId, -by, { snap: false })}>
+            In
+          </Button>
+          <Button variant="subtle" className="justify-center" onClick={() => slideWall(cornerId, by, { snap: false })}>
+            Out
+          </Button>
+        </div>
+        <p className="text-[11px] leading-relaxed text-ink-500">
+          Or drag the wall on the plan. It moves sideways and stays parallel; the walls beside it grow or shrink
+          to meet it, so every corner keeps its angle. Doors, windows and wall points stay where they are, and
+          fixtures standing against the wall go with it.
         </p>
       </Section>
 
