@@ -9,6 +9,7 @@ import { Button } from '../ui/Button';
 import { Menu, MenuItem, MenuSeparator } from '../ui/Menu';
 import { CloudActions, CloudStatus } from '../cloud/CloudBar';
 import { PdfDialog } from './PdfDialog';
+import { openTour } from '@/lib/tour/tour';
 import { PriceListDialog } from '../cloud/PriceListDialog';
 import { ErrorLogDialog } from '../cloud/ErrorLogDialog';
 import { LockIcon } from '../ui/LockIcon';
@@ -246,6 +247,7 @@ export function TopBar({ getViewportSize, user, authReady }: Props) {
             </>
           )}
           <MenuItem onClick={exportData}>Export data (JSON)</MenuItem>
+          <MenuItem onClick={openTour}>Guided tour</MenuItem>
           {user && !sharedView && (
             <>
               <MenuSeparator />
@@ -258,6 +260,7 @@ export function TopBar({ getViewportSize, user, authReady }: Props) {
           variant="ghost"
           className={tight}
           onClick={() => setPdfOpen(true)}
+          data-tour="pdf"
           title="A3 presentation: 3D views, plan to scale, elevations, parts list and live 3D link"
         >
           PDF
@@ -291,7 +294,7 @@ export function TopBar({ getViewportSize, user, authReady }: Props) {
           {divider}
 
           {/* Tools — room drawing needs the 2D plan; placement works in both views */}
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1" data-tour="tools">
             {fold >= 4 ? (
               <Menu label="Tools" buttonClassName={tight}>
                 {tools.map(toolItem)}
@@ -316,6 +319,7 @@ export function TopBar({ getViewportSize, user, authReady }: Props) {
             className={tight}
             active={layoutLocked}
             aria-pressed={layoutLocked}
+            data-tour="lock"
             aria-label={layoutLocked ? 'Floor plan locked' : 'Lock floor plan'}
             onClick={() => setLayoutLocked(!layoutLocked)}
             title={

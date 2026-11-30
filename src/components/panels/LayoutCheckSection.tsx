@@ -23,7 +23,7 @@ export function LayoutCheckSection() {
   const select = useSelectIssue();
 
   return (
-    <Section title={`Layout check${issues.length ? ` · ${issues.length}` : ''}`}>
+    <Section title={`Layout check${issues.length ? ` · ${issues.length}` : ''}`} tour="layout-check">
       {issues.length === 0 ? (
         <p className="text-[12px] text-ink-500">No overlaps, blocked doors or narrow aisles.</p>
       ) : (

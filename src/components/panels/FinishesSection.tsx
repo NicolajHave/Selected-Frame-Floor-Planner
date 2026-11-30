@@ -42,7 +42,7 @@ export function FinishesSection() {
   }
 
   return (
-    <Section title="Floor & walls">
+    <Section title="Floor & walls" tour="finishes">
       <p className="text-[11px] leading-relaxed text-ink-500">
         What the shop is finished in, as the 3D view and the PDF&apos;s pictures show it.
       </p>

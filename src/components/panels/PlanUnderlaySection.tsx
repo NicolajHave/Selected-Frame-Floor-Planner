@@ -126,7 +126,7 @@ export function PlanUnderlaySection() {
   };
 
   return (
-    <Section title="Plan underlay">
+    <Section title="Plan underlay" tour="underlay">
       <input
         ref={fileInput}
         type="file"

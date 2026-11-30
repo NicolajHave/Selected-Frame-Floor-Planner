@@ -102,6 +102,7 @@ export function VariantBar() {
       {canPropose && (
         <Chip
           active
+          data-tour="proposal"
           onClick={() => {
             setMenu(null);
             setProposing(true);

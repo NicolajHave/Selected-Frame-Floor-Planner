@@ -32,7 +32,7 @@ export function PartsListSection() {
   };
 
   return (
-    <Section title="Parts list">
+    <Section title="Parts list" tour="parts">
       {list.rows.length === 0 ? (
         <p className="text-[12px] leading-relaxed text-ink-500">
           Place items from the library to build a parts list.
