@@ -1,6 +1,6 @@
 import type { Accessory, InventoryItem } from '@/model/objects';
 import { findAsset, type AssetEntry } from './assetCatalog';
-import { rackSlots } from './racks';
+import { SIDED, rackSlots } from './racks';
 
 /**
  * Accessories belong to a fixture and are added from its panel, never placed
@@ -79,8 +79,15 @@ const HANG_BARS: Record<string, HangBar[]> = {
   '105-99-011': [{ ...NARROW, z: UPPER_Z, name: 'Upper bar' }, { ...NARROW, z: LOWER_Z, name: 'Lower bar' }],
   '105-99-012': [{ ...NARROW, z: BAR_Z, name: 'Sidehang bar' }],
 };
-/** The bars of a wall unit a front hang can go on; none for units without a sidehang bar. */
-export const hangBars = (hostAssetId: string): readonly HangBar[] => HANG_BARS[hostAssetId] ?? [];
+/**
+ * The bars of a wall unit a front hang can go on; none for units without a
+ * sidehang bar. A unit built the other way round has its bars the other way
+ * round too (the Category Library's short bar changes sides).
+ */
+export function hangBars(hostAssetId: string, mirrored = false): readonly HangBar[] {
+  const bars = HANG_BARS[hostAssetId] ?? [];
+  return mirrored ? bars.map((b) => ({ ...b, x0: -b.x1, x1: -b.x0 })) : bars;
+}
 
 /** A front hang goes in this hole of the bar, counted from the end it is nearest. */
 export const FRONT_HANG_HOLE = 10;
@@ -139,16 +146,20 @@ export interface AccessoryHost {
   /** Offset of this unit from the fixture's centre, plan mm. */
   x: number;
   y: number;
+  /** The unit is built the other way round (lib/racks.ts SIDED). */
+  mirrored?: boolean;
 }
 
-export function accessoryHosts(item: Pick<InventoryItem, 'assetRef' | 'modules'>): AccessoryHost[] {
+export function accessoryHosts(item: Pick<InventoryItem, 'assetRef' | 'modules' | 'mirrored'>): AccessoryHost[] {
   if (item.modules?.length) {
-    return rackSlots(item.modules)
-      .map((slot, module) => ({ module, asset: slot.asset, x: slot.x, y: slot.y }))
+    return rackSlots(item.modules, item.mirrored)
+      .map((slot, module) => ({ module, asset: slot.asset, x: slot.x, y: slot.y, mirrored: slot.mirrored }))
       .filter((h) => accessoryOptions(h.asset.id).length > 0);
   }
   const asset = findAsset(item.assetRef);
-  return asset && accessoryOptions(asset.id).length > 0 ? [{ asset, x: 0, y: 0 }] : [];
+  return asset && accessoryOptions(asset.id).length > 0
+    ? [{ asset, x: 0, y: 0, mirrored: !!item.mirrored?.[0] && !!SIDED[asset.id] }]
+    : [];
 }
 
 export interface AccessoryPlacement {
@@ -187,7 +198,7 @@ function trayRow(unit: string, trays: Accessory[]): Map<string, number> | null {
 
 /** Where each of a fixture's accessories sits. Ones that no longer fit are left out. */
 export function placeAccessories(
-  item: Pick<InventoryItem, 'assetRef' | 'modules' | 'accessories'>,
+  item: Pick<InventoryItem, 'assetRef' | 'modules' | 'accessories' | 'mirrored'>,
 ): AccessoryPlacement[] {
   const list = item.accessories ?? [];
   if (!list.length) return [];
@@ -217,7 +228,7 @@ export function placeAccessories(
         p = { x: 0, y: host.asset.size.depth / 2 + 40 + asset.size.depth / 2, z: 0 };
       } else if (a.assetRef === FRONT_HANG) {
         // Hooked on the bar's front, in hole 10 from its end, reaching into the room.
-        const bar = hangBars(hostId)[a.level ?? 0];
+        const bar = hangBars(hostId, host.mirrored)[a.level ?? 0];
         if (bar && a.side) p = { x: frontHangX(bar, a.side), y: BAR_FRONT - host.asset.size.depth / 2, z: bar.z };
       } else {
         const shelf = a.shelf ?? 0;

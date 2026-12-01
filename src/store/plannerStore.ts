@@ -60,7 +60,7 @@ import { openingType } from '@/lib/openingTypes';
 import { electricalType } from '@/lib/electricalTypes';
 import { clampToWall, electricalAnchor, reanchorElectrical, wallAnchorAt } from '@/geometry/electrical';
 import { findAsset } from '@/lib/assetCatalog';
-import { RACK_CATEGORY, itemMount, rackSize } from '@/lib/racks';
+import { RACK_CATEGORY, cleanMirrored, itemMount, rackSize } from '@/lib/racks';
 import { alignPositions, distributePositions, groupIdOf, groupOf, isGroupable, regrouper, rotatePositions, tidyGroups, withGroups, type AlignMode } from '@/lib/group';
 import { batchedLocalStorage } from '@/lib/autosaveStorage';
 import { outset } from '@/lib/wallTrace';
@@ -110,6 +110,10 @@ export interface Calibration {
 export interface PendingRack {
   name: string;
   modules: string[];
+  /** Per unit: built the other way round (the mirror, the Category Library). */
+  mirrored?: boolean[];
+  /** What hangs on or lies in its units (front hangs, trays), each with the index of its unit. Left out: what the rack has stays on its units. */
+  accessories?: Accessory[];
 }
 
 export interface Notice {
@@ -385,6 +389,8 @@ interface PlannerState {
   pickRack: (rack: PendingRack) => void;
   /** Change a placed rack's units and name; its back stays on the wall. */
   updateRack: (id: string, rack: PendingRack) => void;
+  /** Build a sided unit the other way round: a unit on its own (`index` 0), or one of a rack's. */
+  setUnitMirrored: (id: string, index: number, mirrored: boolean) => void;
 
   // project lifecycle
   newProject: () => void;
@@ -475,6 +481,11 @@ const formatMm = (v: number) => `${Math.round(v).toLocaleString('da-DK')} mm`;
 
 function copyAccessories(list: readonly Accessory[]): Accessory[] {
   return list.map((a) => ({ ...a, id: newId('acc') }));
+}
+
+/** A rack's accessories that have their place on the unit they name. */
+function rackAccessories(rack: PendingRack): Accessory[] {
+  return (rack.accessories ?? []).filter((a) => accessoryFits(a, a.module !== undefined ? rack.modules[a.module] : undefined));
 }
 
 const PLAN_LOCKED_MESSAGE = 'The drawing is locked. Unlock it in the Plan underlay panel to move, rescale or replace it.';
@@ -1841,6 +1852,8 @@ export const usePlannerStore = create<PlannerState>()(
                   name: rack.name,
                   category: RACK_CATEGORY,
                   modules: [...rack.modules],
+                  ...(cleanMirrored(rack.modules, rack.mirrored) ? { mirrored: cleanMirrored(rack.modules, rack.mirrored) } : {}),
+                  ...(rackAccessories(rack).length ? { accessories: copyAccessories(rackAccessories(rack)) } : {}),
                   position: { x: snapped.x as Mm, y: snapped.y as Mm },
                   size: rackSize(rack.modules),
                   rotation: rad(0),
@@ -2099,6 +2112,7 @@ export const usePlannerStore = create<PlannerState>()(
                     position: shift(o.position),
                     size: { ...o.size },
                     ...(o.modules ? { modules: [...o.modules] } : {}),
+                    ...(o.mirrored ? { mirrored: [...o.mirrored] } : {}),
                     ...(o.accessories ? { accessories: copyAccessories(o.accessories) } : {}),
                     locked: undefined,
                     ...grouped(o),
@@ -2149,6 +2163,7 @@ export const usePlannerStore = create<PlannerState>()(
                 position: { x: (orig.position.x + offset) as Mm, y: (orig.position.y + offset) as Mm },
                 size: { ...orig.size },
                 ...(orig.modules ? { modules: [...orig.modules] } : {}),
+                ...(orig.mirrored ? { mirrored: [...orig.mirrored] } : {}),
                 ...(orig.accessories ? { accessories: copyAccessories(orig.accessories) } : {}),
                 locked: undefined,
                 groupId: undefined,
@@ -2341,7 +2356,12 @@ export const usePlannerStore = create<PlannerState>()(
         pickRack: (rack) =>
           set((s) => {
             if (rack.modules.length === 0) return;
-            s.pendingRack = { name: rack.name, modules: [...rack.modules] };
+            s.pendingRack = {
+              name: rack.name,
+              modules: [...rack.modules],
+              ...(rack.mirrored ? { mirrored: [...rack.mirrored] } : {}),
+              ...(rack.accessories ? { accessories: rack.accessories.map((a) => ({ ...a })) } : {}),
+            };
             s.pendingAssetRef = null;
             s.pendingOpening = null;
             s.tool = 'add-inventory';
@@ -2365,16 +2385,31 @@ export const usePlannerStore = create<PlannerState>()(
             it.name = rack.name;
             it.modules = [...rack.modules];
             it.size = size;
-            // Accessories stay on their unit if it is still there and still takes them.
-            if (it.accessories) {
-              const kept = it.accessories.filter((a) => {
-                const ref = a.module !== undefined ? rack.modules[a.module] : undefined;
-                return accessoryFits(a, ref);
-              });
-              if (kept.length) it.accessories = kept;
-              else delete it.accessories;
-            }
+            const mirrored = cleanMirrored(rack.modules, rack.mirrored);
+            if (mirrored) it.mirrored = mirrored;
+            else delete it.mirrored;
+            // What the builder hands over is what the rack has, each on its unit. Without that
+            // (an older caller), accessories stay on their unit if it is still there and still takes them.
+            const kept = (rack.accessories ? rackAccessories(rack) : (it.accessories ?? [])).filter((a) =>
+              accessoryFits(a, a.module !== undefined ? rack.modules[a.module] : undefined),
+            );
+            if (kept.length) it.accessories = kept.map((a) => ({ ...a }));
+            else delete it.accessories;
             s.rackBuilder = null;
+            touch(s.project);
+          }),
+
+        setUnitMirrored: (id, index, mirrored) =>
+          set((s) => {
+            const it = s.project.inventory.find((x) => x.id === id);
+            if (!it || itemBlocked(s, it)) return;
+            const units = it.modules?.length ? it.modules : [it.assetRef];
+            const next = units.map((_, i) => (i === index ? mirrored : !!it.mirrored?.[i]));
+            const clean = cleanMirrored(units, next);
+            if (JSON.stringify(clean ?? []) === JSON.stringify(cleanMirrored(units, it.mirrored) ?? [])) return;
+            record(s);
+            if (clean) it.mirrored = clean;
+            else delete it.mirrored;
             touch(s.project);
           }),
 

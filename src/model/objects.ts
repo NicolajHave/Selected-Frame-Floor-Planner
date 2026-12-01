@@ -110,6 +110,12 @@ export interface InventoryItem extends PlacedObjectBase {
    * `assetRef`. See lib/racks.ts.
    */
   modules?: string[];
+  /**
+   * Wall units that are not the same from both sides (the mirror, the
+   * Category Library): true where a unit is built the other way round. One
+   * entry per unit of a wall rack; a single entry for a unit on its own.
+   */
+  mirrored?: boolean[];
   /** Locked in place: it can't be moved, turned, resized or deleted until unlocked. */
   locked?: boolean;
   /** Signs and trays that belong to this fixture (lib/accessories.ts). */
