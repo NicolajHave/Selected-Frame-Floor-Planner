@@ -56,6 +56,8 @@ test('the guided tour: every step lights up what it talks about, on the demo sho
 });
 
 test('going back shows the shop as it was; nothing under the shade can be used; Esc leaves', async ({ page }) => {
+  // Nine steps and then the whole demo shop in 3D, drawn in software where the tests run: the usual half minute is too little there.
+  test.slow();
   await openTour(page);
   const at = (title: string) => TOUR_STEPS.findIndex((s) => s.title === title);
   const goTo = async (i: number) => {
