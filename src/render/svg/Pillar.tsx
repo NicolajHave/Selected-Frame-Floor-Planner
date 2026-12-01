@@ -25,22 +25,40 @@ export function Pillar({ pillar, view, selected, grouped, onPointerDown, onRotat
 
   const stroke = pxStroke(view, selected ? 2 : 1);
 
+  const round = pillar.shape === 'round' && pillar.kind !== 'wall';
+
   return (
     <g transform={`rotate(${rotDeg} ${pillar.position.x} ${pillar.position.y})`}>
-      <rect
-        onPointerDown={onPointerDown}
-        style={{ cursor: locked ? 'default' : 'move' }}
-        x={x}
-        y={y}
-        width={width}
-        height={depth}
-        fill={pillar.kind === 'wall' ? 'var(--wall-stroke)' : 'var(--pillar-fill)'}
-        data-interior-wall={pillar.kind === 'wall' ? pillar.id : undefined}
-        stroke={selected ? 'var(--selection)' : 'transparent'}
-        strokeWidth={stroke}
-      />
+      {round ? (
+        <ellipse
+          onPointerDown={onPointerDown}
+          style={{ cursor: locked ? 'default' : 'move' }}
+          cx={pillar.position.x}
+          cy={pillar.position.y}
+          rx={width / 2}
+          ry={depth / 2}
+          fill="var(--pillar-fill)"
+          data-round-pillar={pillar.id}
+          stroke={selected ? 'var(--selection)' : 'transparent'}
+          strokeWidth={stroke}
+        />
+      ) : (
+        <rect
+          onPointerDown={onPointerDown}
+          style={{ cursor: locked ? 'default' : 'move' }}
+          x={x}
+          y={y}
+          width={width}
+          height={depth}
+          fill={pillar.kind === 'wall' ? 'var(--wall-stroke)' : 'var(--pillar-fill)'}
+          data-interior-wall={pillar.kind === 'wall' ? pillar.id : undefined}
+          stroke={selected ? 'var(--selection)' : 'transparent'}
+          strokeWidth={stroke}
+        />
+      )}
       {selected && <SelectionFrame cx={pillar.position.x} cy={pillar.position.y} w={width} h={depth} view={view} />}
-      {selected && !grouped && !locked && (
+      {/* A round pillar is the same whichever way it is turned: no handle to turn it by. */}
+      {selected && !grouped && !locked && !round && (
         <RotateHandle
           cx={pillar.position.x}
           cy={pillar.position.y}

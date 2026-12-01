@@ -14,7 +14,7 @@ import { Measurements } from './Measurements';
 import { CalibrationMarks, Underlay } from './Underlay';
 import { OpeningPreview, Openings } from './Openings';
 import { ElectricalMarks, PlanNotes } from './Electrical';
-import { GuideMarks, IssueMarks } from './LayoutMarks';
+import { GuideField, GuideMarks, IssueMarks } from './LayoutMarks';
 import { SnapMarks } from './SnapMarks';
 import { planPointer } from './pointer';
 import { planHit } from '@/lib/planHit';
@@ -22,8 +22,8 @@ import type { RoomPolygon } from '@/model/objects';
 import { useContextMenu } from '@/components/editor/PlanContextMenu';
 import { MeasureMarks } from './MeasureMarks';
 import { measurePoint, measureTargets } from '@/geometry/measureSnap';
-import { clearanceGuides } from '@/lib/layout';
-import { rectCorners } from '@/geometry/transform';
+import { clearanceGuides, moveForDistance, type GuideSide } from '@/lib/layout';
+import { footprint, rectCorners } from '@/geometry/transform';
 import { closestPointOnPolygon } from '@/geometry/insert';
 import { boundingBox } from '@/geometry/polygon';
 import { pointAtDistance, snapPoint } from '@/geometry/snap';
@@ -109,8 +109,13 @@ export function Canvas() {
           ? project.inventory.find((i) => i.id === selection.id)
           : undefined;
     if (!obj) return [];
-    return clearanceGuides(project, rectCorners(obj.position, obj.size, obj.rotation), obj.id);
+    return clearanceGuides(project, footprint(obj), obj.id);
   }, [project, selection, tool, grouped]);
+  // One of those distances being typed instead of dragged; let go of with whatever was selected.
+  const [guideEdit, setGuideEdit] = useState<GuideSide | null>(null);
+  const editGuide = guideEdit ? (guides.find((g) => g.side === guideEdit) ?? null) : null;
+  const selectedId = selection?.id ?? null;
+  useEffect(() => setGuideEdit(null), [selectedId, tool]);
 
   // A group that is selected shows as one: a frame round all of it.
   const groupBox = useMemo(() => {
@@ -919,7 +924,7 @@ export function Canvas() {
         {room && metrics && <Measurements room={room} view={view} metrics={metrics} />}
 
         {view.showLayoutCheck && <IssueMarks project={project} issues={issues} view={view} />}
-        <GuideMarks guides={guides} view={view} />
+        <GuideMarks guides={guides} view={view} onEdit={readOnlyPlan ? undefined : setGuideEdit} editing={editGuide ? guideEdit : null} />
         <SnapMarks guides={snapGuides} view={view} />
         {tool === 'add-partition' && partitionStart && hoverWorld && (
           <PartitionDraft
@@ -979,6 +984,21 @@ export function Canvas() {
 
         {calibration && <CalibrationMarks calibration={calibration} hover={hoverWorld} view={view} />}
       </g>
+
+      {/* A distance being typed: the selected object moves so that it is exactly that. */}
+      {editGuide && (
+        <GuideField
+          key={editGuide.side}
+          guide={editGuide}
+          view={view}
+          onCancel={() => setGuideEdit(null)}
+          onCommit={(wanted) => {
+            const { dx, dy } = moveForDistance(editGuide, wanted);
+            setGuideEdit(null);
+            translateSelected(dx, dy);
+          }}
+        />
+      )}
 
       {/* Cursor coords readout, in screen space */}
       {hoverWorld && (

@@ -6,7 +6,7 @@ import type { Point } from '@/model/geometry';
 import type { Project } from '@/model/project';
 import type { ElectricalPoint, RoomPolygon } from '@/model/objects';
 import type { Mm } from '@/model/units';
-import { rectCorners } from '@/geometry/transform';
+import { footprint, rectCorners } from '@/geometry/transform';
 import { openingSpan, wallFrame } from '@/geometry/openings';
 import { polygonArea } from '@/geometry/polygon';
 import { wallLengths } from '@/geometry/walls';
@@ -302,7 +302,7 @@ function drawPlanPage(
   }
 
   for (const p of project.pillars) {
-    polygon(doc, rectCorners(p.position, p.size, p.rotation).map(P), [85, 88, 92], null);
+    polygon(doc, footprint(p).map(P), [85, 88, 92], null);
   }
 
   for (const it of project.inventory) {
@@ -326,8 +326,9 @@ function drawPlanPage(
       for (const r of shape.extra) planShapePath(doc, [r.map(P)], fill, edge, 0.12);
       continue;
     }
-    polygon(doc, corners, fill, electrical ? [190, 192, 186] : SAGE, 0.2);
-    if (electrical) continue;
+    // A box that is not from the catalog: its rectangle, or its round outline.
+    polygon(doc, it.shape === 'round' ? footprint(it).map(P) : corners, fill, electrical ? [190, 192, 186] : SAGE, 0.2);
+    if (electrical || it.shape === 'round') continue;
     // Back edge: the side that goes against a wall.
     doc.setDrawColor(...SAGE);
     doc.setLineWidth(0.6);
@@ -873,7 +874,7 @@ function drawListPages(doc: JsPdf, info: DocInfo, project: Project, parts: Parts
       r.name,
       r.category,
       String(r.quantity),
-      `${num(r.width)} × ${num(r.depth)} × ${num(r.height)}`,
+      r.round ? `Ø ${num(r.width)} × ${num(r.height)}` : `${num(r.width)} × ${num(r.depth)} × ${num(r.height)}`,
       r.material,
       r.unitWeightKg !== undefined ? num(r.unitWeightKg, 1) : '',
       r.totalWeightKg !== undefined ? num(r.totalWeightKg, 1) : '',

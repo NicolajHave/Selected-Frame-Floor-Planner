@@ -2,7 +2,7 @@ import type { Point } from '@/model/geometry';
 import type { Project } from '@/model/project';
 import type { RoomPolygon } from '@/model/objects';
 import type { Mm } from '@/model/units';
-import { rectCorners } from '@/geometry/transform';
+import { footprint } from '@/geometry/transform';
 import { signedArea } from '@/geometry/polygon';
 import { openingSpan } from '@/geometry/openings';
 import { closestOnSegment, convexOverlap, edges, outlineGap, pointInPolygon, rayHit, segmentGap, type Gap, type Polygon, segmentCrosses } from '@/geometry/footprint';
@@ -77,7 +77,7 @@ export function floorObstacles(project: Project): Obstacle[] {
     kind: 'pillar' as const,
     id: p.id,
     name: p.kind === 'wall' ? 'Interior wall' : 'Pillar',
-    outline: rectCorners(p.position, p.size, p.rotation),
+    outline: footprint(p),
     ...(p.kind === 'wall' ? { partition: true } : {}),
   }));
   for (const it of project.inventory) {
@@ -90,7 +90,7 @@ export function floorObstacles(project: Project): Obstacle[] {
       kind: 'inventory',
       id: it.id,
       name: it.name,
-      outline: rectCorners(it.position, it.size, it.rotation),
+      outline: footprint(it),
       ...(display ? { display } : {}),
       ...(itemMount(it) === 'wall' ? { wallTurn: it.rotation } : {}),
     });
@@ -278,6 +278,19 @@ export interface Guide {
   from: Point;
   to: Point;
   distance: number;
+  /** Which way it goes from the object, on the plan. */
+  side: GuideSide;
+}
+
+export type GuideSide = 'right' | 'left' | 'down' | 'up';
+
+/** How far to move an object (plan mm) so the distance its guide measures becomes `wanted`. */
+export function moveForDistance(guide: Guide, wanted: number): { dx: number; dy: number } {
+  const [ux, uy] = DIRECTIONS[SIDES.indexOf(guide.side)]!;
+  // Towards what it measures to when the distance is to shrink, away from it to grow.
+  const by = guide.distance - Math.max(0, wanted);
+  // (+ 0: no negative zero for the way it does not move.)
+  return { dx: ux * by + 0, dy: uy * by + 0 };
 }
 
 const DIRECTIONS = [
@@ -286,6 +299,8 @@ const DIRECTIONS = [
   [0, 1],
   [0, -1],
 ] as const;
+/** The same four, by name: the plan's y runs down. */
+const SIDES: readonly GuideSide[] = ['right', 'left', 'down', 'up'];
 
 /** Guides longer than this are clutter, not information. */
 const MAX_GUIDE = 15000;
@@ -309,7 +324,8 @@ export function clearanceGuides(project: Project, outline: Polygon, excludeId: s
 
   const sides = edges(outline);
   const guides: Guide[] = [];
-  for (const [dx, dy] of DIRECTIONS) {
+  for (const [k, [dx, dy]] of DIRECTIONS.entries()) {
+    const side = SIDES[k]!;
     const extreme = Math.max(...outline.map((p) => p.x * dx + p.y * dy));
     // Origins: points on the outline's leading face in this direction.
     const origins: Point[] = [];
@@ -323,7 +339,7 @@ export function clearanceGuides(project: Project, outline: Polygon, excludeId: s
     for (const o of origins) {
       const t = rayHit(o, dx, dy, segments);
       if (t < MAX_GUIDE && (!best || t < best.distance)) {
-        best = { from: o, to: pt(o.x + dx * t, o.y + dy * t), distance: t };
+        best = { from: o, to: pt(o.x + dx * t, o.y + dy * t), distance: t, side };
       }
     }
     if (best && best.distance >= 1) guides.push(best);

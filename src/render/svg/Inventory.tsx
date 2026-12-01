@@ -34,21 +34,37 @@ export function Inventory({ item, view, selected, grouped, onPointerDown, onRota
   const showLabel = screenW > 60 && screenH > 30;
   // The model seen from above; the footprint rectangle stays as a faint outline (and the hit area).
   const shape = itemPlanShape(item);
+  // A box that is not from the catalog can be round: it has no back, and nothing to turn.
+  const round = item.shape === 'round' && !shape;
 
   return (
     <g transform={`rotate(${rotDeg} ${item.position.x} ${item.position.y})`}>
       <g onPointerDown={onPointerDown} style={{ cursor: item.locked ? 'default' : 'move' }} data-locked={item.locked ? '' : undefined}>
-        <rect
-          x={x}
-          y={y}
-          width={width}
-          height={depth}
-          fill={shape ? 'transparent' : 'var(--inv-fill)'}
-          stroke={selected ? 'var(--selection)' : 'var(--inv-stroke)'}
-          strokeOpacity={shape && !selected ? 0.45 : 1}
-          strokeWidth={stroke}
-          strokeDasharray={selected ? undefined : `${pxStroke(view, 3)} ${pxStroke(view, 3)}`}
-        />
+        {round ? (
+          <ellipse
+            cx={item.position.x}
+            cy={item.position.y}
+            rx={width / 2}
+            ry={depth / 2}
+            data-round-box={item.id}
+            fill="var(--inv-fill)"
+            stroke={selected ? 'var(--selection)' : 'var(--inv-stroke)'}
+            strokeWidth={stroke}
+            strokeDasharray={selected ? undefined : `${pxStroke(view, 3)} ${pxStroke(view, 3)}`}
+          />
+        ) : (
+          <rect
+            x={x}
+            y={y}
+            width={width}
+            height={depth}
+            fill={shape ? 'transparent' : 'var(--inv-fill)'}
+            stroke={selected ? 'var(--selection)' : 'var(--inv-stroke)'}
+            strokeOpacity={shape && !selected ? 0.45 : 1}
+            strokeWidth={stroke}
+            strokeDasharray={selected ? undefined : `${pxStroke(view, 3)} ${pxStroke(view, 3)}`}
+          />
+        )}
         {shape && (
           <g transform={`translate(${item.position.x} ${item.position.y})`} pointerEvents="none" data-testid="plan-shape">
             <path
@@ -118,12 +134,12 @@ export function Inventory({ item, view, selected, grouped, onPointerDown, onRota
               fill="var(--inv-stroke)"
             >
               {item.modules?.length ? `${item.modules.length} units · ` : ''}
-              {formatLength(width)} × {formatLength(depth)}
+              {round ? `Ø ${formatLength(width)}` : `${formatLength(width)} × ${formatLength(depth)}`}
             </text>
           </g>
         )}
         {/* Back edge marker: the side that faces the wall (the model shows it once drawn). */}
-        {(!shape || selected) && (
+        {(!shape || selected) && !round && (
           <line
             x1={x}
             y1={y}
@@ -136,7 +152,7 @@ export function Inventory({ item, view, selected, grouped, onPointerDown, onRota
         )}
       </g>
       {item.locked && <LockBadge x={x + width} y={y} view={view} />}
-      {selected && !grouped && !item.locked && (
+      {selected && !grouped && !item.locked && !round && (
         <RotateHandle
           cx={item.position.x}
           cy={item.position.y}

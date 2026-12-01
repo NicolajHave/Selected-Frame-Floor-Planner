@@ -31,6 +31,7 @@ function PillarMesh({ pillar: p, selected, wallColor }: { pillar: Pillar; select
   const w = p.size.width * MM;
   const d = p.size.depth * MM;
   const h = p.size.height * MM;
+  const round = p.shape === 'round' && p.kind !== 'wall';
 
   return (
     <group
@@ -39,8 +40,9 @@ function PillarMesh({ pillar: p, selected, wallColor }: { pillar: Pillar; select
       userData={{ stageId: p.id }}
       {...(interactive ? handlers : {})}
     >
-      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, h, d]} />
+      {/* A round pillar: a cylinder of its diameter (flattened into an oval if its depth differs). */}
+      <mesh position={[0, h / 2, 0]} scale={round ? [1, 1, d / w] : [1, 1, 1]} castShadow receiveShadow>
+        {round ? <cylinderGeometry args={[w / 2, w / 2, h, 48]} /> : <boxGeometry args={[w, h, d]} />}
         <meshStandardMaterial color={p.kind === 'wall' ? wallColor : '#C8C3B8'} roughness={p.kind === 'wall' ? 0.9 : 0.85} metalness={0} />
       </mesh>
       {selected && interactive && <SelectionBox w={w} h={h} d={d} />}

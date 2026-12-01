@@ -64,3 +64,13 @@ test('CSV: BOM, semicolons, decimal commas, quoting', () => {
   expect(csv).toContain('"Table; large"');
   expect(csv).toContain('Total;"Store ""A""";;2;');
 });
+
+test('a round box and a square one of the same size are two different things', () => {
+  const size = { width: 800 as Mm, depth: 800 as Mm, height: 900 as Mm };
+  const list = buildPartsList([
+    { ...item('a'), size },
+    { ...item('b'), size },
+    { ...item('c'), size, shape: 'round' },
+  ]);
+  expect(list.rows.map((r) => [r.quantity, !!r.round])).toEqual([[2, false], [1, true]]);
+});

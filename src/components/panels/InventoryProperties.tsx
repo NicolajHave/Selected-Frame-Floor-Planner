@@ -5,6 +5,7 @@ import { degToRad, mm, radToDeg } from '@/model/units';
 import { Section } from '../ui/Section';
 import { NumberField } from '../ui/NumberField';
 import { TextField } from '../ui/TextField';
+import { Segmented } from '../ui/Segmented';
 import { Button } from '../ui/Button';
 import { LockIcon } from '../ui/LockIcon';
 import { findAsset } from '@/lib/assetCatalog';
@@ -30,6 +31,7 @@ export function InventoryProperties({ id }: { id: string }) {
   const asset = findAsset(item.assetRef);
   const rack = item.modules?.length ? item.modules : null;
   const side = partSide(item.assetRef, !!item.mirrored?.[0]);
+  const round = item.shape === 'round' && !asset && !rack;
 
   return (
     <div className="flex h-full flex-col">
@@ -135,6 +137,34 @@ export function InventoryProperties({ id }: { id: string }) {
 
       {!rack && (
         <Section title="Dimensions">
+          {/* A box that is not from the catalog can be round; a catalog fixture has its own shape. */}
+          {!asset && (
+            <Segmented
+              label="Shape"
+              value={round ? 'round' : 'rect'}
+              options={[
+                { value: 'rect', label: 'Rectangular' },
+                { value: 'round', label: 'Round' },
+              ]}
+              onChange={(shape) =>
+                updateInventory(id, {
+                  shape: shape === 'round' ? 'round' : undefined,
+                  // Round: its width is its diameter.
+                  ...(shape === 'round' ? { size: { ...item.size, depth: item.size.width } } : {}),
+                })
+              }
+            />
+          )}
+          {round ? (
+            <NumberField
+              label="Diameter"
+              unit="mm"
+              value={item.size.width}
+              step={10}
+              min={20}
+              onCommit={(v) => updateInventory(id, { size: { ...item.size, width: mm(v), depth: mm(v) } })}
+            />
+          ) : (
           <div className="grid grid-cols-2 gap-3">
             <NumberField
               label="Width"
@@ -153,6 +183,7 @@ export function InventoryProperties({ id }: { id: string }) {
               onCommit={(v) => updateInventory(id, { size: { ...item.size, depth: mm(v) } })}
             />
           </div>
+          )}
           <NumberField
             label="Height"
             unit="mm"
