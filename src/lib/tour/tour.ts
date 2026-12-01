@@ -2,7 +2,7 @@
 
 import { create } from 'zustand';
 import { usePlannerStore } from '@/store/plannerStore';
-import { tourScene, type TourScene } from './demo';
+import { TOUR_GROUP, tourScene, type TourScene } from './demo';
 import { TOUR_STEPS } from './steps';
 
 /**
@@ -32,7 +32,9 @@ export const useTour = create<TourState>()((set, get) => ({
     if (!step) return;
     const planner = usePlannerStore.getState();
     if (get().scene !== step.scene || !planner.demo) planner.showDemo(tourScene(step.scene));
-    planner.setSelection(null);
+    // What the step talks about is selected; one of a group brings the group.
+    const grouped = step.group ? usePlannerStore.getState().project.inventory.find((i) => i.groupId === TOUR_GROUP) : null;
+    planner.setSelection(grouped ? { kind: 'inventory', id: grouped.id } : null);
     planner.setTool('select');
     if (planner.view.viewMode !== step.view) planner.setViewMode(step.view);
     planner.setSpin(!!step.spin);

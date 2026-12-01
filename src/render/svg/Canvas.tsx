@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { selectedMembers, usePlannerStore } from '@/store/plannerStore';
-import { membersInBox } from '@/lib/group';
+import { boxOf, groupOf, membersInBox, placed, wholeGroup } from '@/lib/group';
 import { useDerivedMetrics, useLayoutIssues } from '@/store/selectors';
 import { eventToWorld, fitToBounds, pxStroke, screenToWorld } from './viewport';
 import { Grid } from './Grid';
@@ -111,6 +111,21 @@ export function Canvas() {
     if (!obj) return [];
     return clearanceGuides(project, rectCorners(obj.position, obj.size, obj.rotation), obj.id);
   }, [project, selection, tool, grouped]);
+
+  // A group that is selected shows as one: a frame round all of it.
+  const groupBox = useMemo(() => {
+    if (!wholeGroup(project, members)) return null;
+    const outline = members.flatMap((m) => placed(project, m)?.outline ?? []);
+    return outline.length ? boxOf(outline) : null;
+  }, [project, members]);
+  // One of a group has no turning handle of its own: the group turns as one.
+  const inGroup = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const o of [...project.inventory, ...project.pillars, ...(project.annotations ?? [])]) {
+      if (o.groupId) count.set(o.groupId, (count.get(o.groupId) ?? 0) + 1);
+    }
+    return (o: { groupId?: string }) => !!o.groupId && (count.get(o.groupId) ?? 0) > 1;
+  }, [project.inventory, project.pillars, project.annotations]);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
@@ -631,7 +646,11 @@ export function Canvas() {
       toggleSelected({ kind, id });
       return true;
     }
-    if (!grouped || !isSelected(kind, id)) return false;
+    if (!grouped || !isSelected(kind, id)) {
+      // One of a group brings the group: it is dragged as one.
+      if (groupOf(project, { kind, id }).length < 2) return false;
+      setSelection({ kind, id });
+    }
     const rect = getRect();
     if (!rect) return true;
     beginGesture();
@@ -840,7 +859,7 @@ export function Canvas() {
             pillar={p}
             view={view}
             selected={isSelected('pillar', p.id)}
-            grouped={grouped}
+            grouped={grouped || inGroup(p)}
             locked={!!project.layoutLocked}
             onPointerDown={(e) => onPointerDownPillar(p.id, e)}
             onRotateHandleDown={(e) => onRotateHandleDown('pillar', p.id, e)}
@@ -853,7 +872,7 @@ export function Canvas() {
             item={it}
             view={view}
             selected={isSelected('inventory', it.id)}
-            grouped={grouped}
+            grouped={grouped || inGroup(it)}
             onPointerDown={(e) => onPointerDownInventory(it.id, e)}
             onRotateHandleDown={(e) => onRotateHandleDown('inventory', it.id, e)}
           />
@@ -925,6 +944,22 @@ export function Canvas() {
           editable={tool === 'measure' && !readOnlyPlan}
           onRemove={(id) => usePlannerStore.getState().removeDimension(id)}
         />
+
+        {groupBox && (
+          <rect
+            data-group-box
+            x={groupBox.minX - pxStroke(view, 7)}
+            y={groupBox.minY - pxStroke(view, 7)}
+            width={groupBox.maxX - groupBox.minX + pxStroke(view, 14)}
+            height={groupBox.maxY - groupBox.minY + pxStroke(view, 14)}
+            fill="none"
+            stroke="var(--selection)"
+            strokeOpacity={0.7}
+            strokeWidth={pxStroke(view, 1)}
+            strokeDasharray={`${pxStroke(view, 6)} ${pxStroke(view, 4)}`}
+            pointerEvents="none"
+          />
+        )}
 
         {marquee && (
           <rect

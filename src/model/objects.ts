@@ -81,6 +81,11 @@ interface PlacedObjectBase {
   position: Point;       // centre, world coords
   size: Size3D;
   rotation: Radians;     // around the vertical axis
+  /**
+   * The group it belongs to (lib/group.ts): everything with the same id is
+   * selected, moved, turned and copied as one. A group of one is no group.
+   */
+  groupId?: string;
 }
 
 export interface Pillar extends PlacedObjectBase {
@@ -166,6 +171,8 @@ export interface PlanNote {
   text: string;
   /** Tip of the arrow, if the note points at something. */
   target?: Point;
+  /** The group it belongs to, as for fixtures and pillars. */
+  groupId?: string;
 }
 
 export interface Selection {

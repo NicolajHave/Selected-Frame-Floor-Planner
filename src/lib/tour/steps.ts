@@ -20,6 +20,8 @@ export interface TourStep {
   spin?: boolean;
   /** What is lit up can be used meanwhile (the 3D view: turn it, zoom in). */
   hands?: boolean;
+  /** The demo's group (the Iconic Table and its mannequins) is selected. */
+  group?: boolean;
 }
 
 /** Whether a step lights up the plan or the 3D view alone: its card then keeps out of the way, beside it. */
@@ -67,6 +69,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
     targets: ['stage'],
     title: 'A layout in a second',
     text: 'The whole shop, with every aisle at least 900 mm wide. It is a starting point, not a verdict: move, turn, swap and add as in any layout — and keep several layouts of the same shop side by side.',
+  },
+  {
+    scene: 'layout',
+    view: '2d',
+    targets: ['stage', 'group'],
+    hands: true,
+    group: true,
+    title: 'What belongs together, stays together',
+    text: 'Shift-click several fixtures and group them. From then on one click takes them all, and they move, turn and copy as one, in the plan and in 3D. Here: the Iconic Table and its mannequins. Drag one of them.',
   },
   {
     scene: 'layout',

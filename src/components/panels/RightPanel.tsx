@@ -1,7 +1,7 @@
 'use client';
 
 import { selectedMembers, usePlannerStore } from '@/store/plannerStore';
-import { GroupProperties } from './GroupProperties';
+import { GroupNote, GroupProperties } from './GroupProperties';
 import { EmptySelection } from './EmptySelection';
 import { CornerProperties } from './CornerProperties';
 import { PillarProperties } from './PillarProperties';
@@ -22,13 +22,13 @@ export function RightPanel() {
 
   switch (selection.kind) {
     case 'corner':    return <LayoutGate><CornerProperties cornerId={selection.id} /></LayoutGate>;
-    case 'pillar':    return <LayoutGate><PillarProperties id={selection.id} /></LayoutGate>;
-    case 'inventory': return <InventoryProperties id={selection.id} />;
+    case 'pillar':    return <><GroupNote sel={selection} /><LayoutGate><PillarProperties id={selection.id} /></LayoutGate></>;
+    case 'inventory': return <><GroupNote sel={selection} /><InventoryProperties id={selection.id} /></>;
     case 'room':      return <LayoutGate><RoomProperties /></LayoutGate>;
     case 'opening':   return <LayoutGate><OpeningProperties id={selection.id} /></LayoutGate>;
     case 'wall':      return <LayoutGate><WallProperties cornerId={selection.id} /></LayoutGate>;
     case 'electrical': return <ElectricalProperties id={selection.id} />;
-    case 'note':      return <NoteProperties key={selection.id} id={selection.id} />;
+    case 'note':      return <><GroupNote sel={selection} /><NoteProperties key={selection.id} id={selection.id} /></>;
     default:          return <EmptySelection />;
   }
 }

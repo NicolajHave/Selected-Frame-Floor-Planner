@@ -104,9 +104,19 @@ URL. No environment variables are needed.
    through and the layout check has nothing to say; drag it further out
    to leave the wall. `Alt` places freely.
 8. **Several at once**: shift-click fixtures, pillars or notes, or
-   shift-drag a box on the floor (`⌘A` selects all). Drag one to move
-   them all; the panel lines them up (left, centre, right, top, middle,
-   bottom), spaces them out evenly, rotates, duplicates or deletes them.
+   shift-drag a box on the floor (`⌘A` selects all) — in the plan and
+   in the 3D view alike. Drag one to move them all; the panel lines them
+   up (left, centre, right, top, middle, bottom), spaces them out evenly
+   (the two outermost stay, the rest get equal gaps), rotates,
+   duplicates or deletes them.
+   **Group** them (`⌘G` / `Ctrl+G`, the panel or the right-click menu)
+   and they stay together: a click on one selects them all, and they
+   move, turn and copy as one — a copy is a group of its own. A group
+   with a locked fixture in it stays put as a whole. One of a group can
+   still be opened on its own from the group's list, to change what is
+   its own (a rack's units, its signs, its name). `Shift + ⌘G` /
+   `Ctrl+Shift+G` takes the group apart; nothing moves. Groups are kept
+   with the plan (`groupId` on fixtures, pillars and notes).
    `⌘C` / `Ctrl+C` copies the selection (with accessories) and `⌘V` /
    `Ctrl+V` pastes it under the pointer — in the same plan, another
    layout or another plan in this browser.
@@ -249,6 +259,9 @@ metrics for other tools.
 | Exact wall length while drawing     | type mm, then `Enter`    |
 | Place without wall snapping         | hold `Alt`               |
 | Duplicate selected                  | `Cmd/Ctrl + D`           |
+| Group / ungroup selected            | `Cmd/Ctrl + G` / `Shift + Cmd/Ctrl + G` |
+| Add to / take out of the selection  | `Shift` + click          |
+| Select everything in a box          | `Shift` + drag on empty floor (plan and 3D) |
 | Delete selected                     | `Delete` / `Backspace`   |
 | Cancel tool / clear selection       | `Esc`                    |
 | Finish drawing room                 | `Esc` (≥ 3 corners)      |

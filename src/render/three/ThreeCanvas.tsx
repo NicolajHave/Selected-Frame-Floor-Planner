@@ -9,7 +9,9 @@ import { findAsset } from '@/lib/assetCatalog';
 import { openingType } from '@/lib/openingTypes';
 import { electricalType } from '@/lib/electricalTypes';
 import { wallUnderRay } from '@/geometry/wallRay';
+import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { OrbitView } from './controls/OrbitView';
+import { membersInScreenBox, screenBox } from './boxSelect';
 import { SceneContents } from './scene/SceneContents';
 import { floorPoint } from './scene/useFloorDrag';
 import { SceneModeContext } from './scene/mode';
@@ -35,6 +37,7 @@ type Vec3 = [number, number, number];
 export function ThreeCanvas() {
   const project = usePlannerStore((s) => s.project);
   const readOnly = usePlannerStore((s) => s.readOnly);
+  const demo = usePlannerStore((s) => s.demo);
   const room = project.room;
   const tool = usePlannerStore((s) => s.tool);
   const pendingAssetRef = usePlannerStore((s) => s.pendingAssetRef);
@@ -108,8 +111,12 @@ export function ThreeCanvas() {
     else if (s.tool === 'add-inventory') s.addInventoryAt(p, { wallSnap: !e.nativeEvent.altKey });
     else if (s.tool === 'add-opening') s.addOpeningAt(p);
     else if (s.tool === 'add-electrical') s.addElectricalAt(p);
-    else s.setSelection(null);
+    // A shift-click that missed is on its way to selecting more: what is selected stays.
+    else if (!e.nativeEvent.shiftKey) s.setSelection(null);
   };
+
+  // The box being drawn to select several (shift-drag on empty space), px within the view.
+  const [marquee, setMarquee] = useState<{ a: { x: number; y: number }; b: { x: number; y: number } } | null>(null);
 
   const pendingOpening = usePlannerStore((s) => s.pendingOpening);
   const pendingElectrical = usePlannerStore((s) => s.pendingElectrical);
@@ -130,7 +137,7 @@ export function ThreeCanvas() {
         ? `Click the floor to place ${pendingName ?? 'an inventory placeholder'}.`
         : readOnly
           ? 'Drag to look around · scroll to zoom · click a fixture to see what it is.'
-          : 'Drag items to move them · R rotates 90° · Delete removes · drag empty space to orbit, scroll to zoom.';
+          : 'Drag items to move them · Shift-click selects several · R rotates 90° · Delete removes · drag empty space to orbit, scroll to zoom.';
 
   return (
     <div className={`absolute inset-0 ${armed ? 'cursor-copy' : ''}`}>
@@ -153,12 +160,7 @@ export function ThreeCanvas() {
         {/* An invisible shell round everything: it catches the clicks that hit
             nothing of the shop's — for placing things and for deselecting —
             whichever way the click looks, also up along a wall. */}
-        {!isWalking && (
-          <mesh position={target} onClick={onBackdropClick}>
-            <sphereGeometry args={[420, 24, 12]} />
-            <meshBasicMaterial colorWrite={false} depthWrite={false} side={THREE.BackSide} />
-          </mesh>
-        )}
+        {!isWalking && <Backdrop position={target} onClick={onBackdropClick} onMarquee={setMarquee} />}
 
         {/* Walking is for looking: no selecting or dragging fixtures on the way. */}
         <SceneModeContext.Provider value={isWalking ? 'render' : 'interactive'}>
@@ -166,7 +168,24 @@ export function ThreeCanvas() {
         </SceneModeContext.Provider>
       </Canvas>
 
-      <div className="pointer-events-none absolute left-1/2 top-14 -translate-x-1/2 max-[900px]:bottom-16 max-[900px]:top-auto max-[900px]:w-[calc(100%-24px)] max-[900px]:text-center">
+      {marquee && (
+        <div
+          data-marquee-3d
+          className="pointer-events-none absolute border border-dashed"
+          style={{
+            left: Math.min(marquee.a.x, marquee.b.x),
+            top: Math.min(marquee.a.y, marquee.b.y),
+            width: Math.abs(marquee.b.x - marquee.a.x),
+            height: Math.abs(marquee.b.y - marquee.a.y),
+            borderColor: 'var(--selection)',
+          }}
+        >
+          <div className="absolute inset-0 opacity-[0.06]" style={{ background: 'var(--selection)' }} />
+        </div>
+      )}
+
+      {/* Under the demo shop's own banner, where there is one. */}
+      <div className={`pointer-events-none absolute left-1/2 ${demo ? 'top-[104px]' : 'top-14'} -translate-x-1/2 max-[900px]:bottom-16 max-[900px]:top-auto max-[900px]:w-[calc(100%-24px)] max-[900px]:text-center`}>
         <div className="rounded-[2px] border border-wall-200 bg-wall-50/95 px-3 py-1.5 text-[11px] text-ink-700 shadow-panel backdrop-blur-sm">
           {hint}
         </div>
@@ -214,6 +233,63 @@ function ViewButton(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
       {...props}
       className="rounded-[2px] border border-wall-200 bg-wall-50/95 px-2.5 py-1.5 text-[11px] font-medium text-ink-900 shadow-panel backdrop-blur-sm transition-colors hover:border-ink-900 disabled:cursor-not-allowed disabled:opacity-50"
     />
+  );
+}
+
+/**
+ * The shell round everything. A click on it places what is in hand or
+ * deselects; a shift-drag that starts on it draws a box, and every fixture
+ * and pillar whose middle shows inside the box joins the selection — the 3D
+ * view's take on the plan's shift-drag.
+ */
+function Backdrop({
+  position,
+  onClick,
+  onMarquee,
+}: {
+  position: Vec3;
+  onClick: (e: ThreeEvent<MouseEvent>) => void;
+  onMarquee: (box: { a: { x: number; y: number }; b: { x: number; y: number } } | null) => void;
+}) {
+  const controls = useThree((s) => s.controls) as OrbitControls | null;
+  const camera = useThree((s) => s.camera);
+  const gl = useThree((s) => s.gl);
+
+  const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0 || !e.nativeEvent.shiftKey || usePlannerStore.getState().tool !== 'select') return;
+    const rect = gl.domElement.getBoundingClientRect();
+    const at = (ev: { clientX: number; clientY: number }) => ({ x: ev.clientX - rect.left, y: ev.clientY - rect.top });
+    const start = at(e.nativeEvent);
+    // Shift-drag slides the camera otherwise.
+    if (controls) controls.enabled = false;
+    const move = (ev: PointerEvent) => onMarquee({ a: start, b: at(ev) });
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (controls) controls.enabled = true;
+      onMarquee(null);
+      const end = at(ev);
+      if (Math.hypot(end.x - start.x, end.y - start.y) <= CLICK_SLOP) return;
+      const toScreen = (x: number, y: number, height: number) => {
+        const v = new THREE.Vector3(x * MM, height * MM, y * MM).project(camera);
+        // Beyond the far plane, or behind the camera.
+        if (v.z > 1 || v.z < -1) return null;
+        return { x: ((v.x + 1) / 2) * rect.width, y: ((1 - v.y) / 2) * rect.height };
+      };
+      const s = usePlannerStore.getState();
+      s.selectMany(membersInScreenBox(s.project, toScreen, screenBox(start, end)), true);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+
+  return (
+    <mesh position={position} onClick={onClick} onPointerDown={onPointerDown}>
+      <sphereGeometry args={[420, 24, 12]} />
+      <meshBasicMaterial colorWrite={false} depthWrite={false} side={THREE.BackSide} />
+    </mesh>
   );
 }
 

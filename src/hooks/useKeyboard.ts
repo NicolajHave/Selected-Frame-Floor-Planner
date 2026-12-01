@@ -92,6 +92,14 @@ export function useKeyboard() {
         return;
       }
 
+      // Group what is selected; with Shift, take the group apart.
+      if (meta && key === 'g') {
+        e.preventDefault();
+        if (e.shiftKey) s.ungroupSelected();
+        else s.groupSelected();
+        return;
+      }
+
       if (meta && key === 'a') {
         e.preventDefault();
         s.selectMany([

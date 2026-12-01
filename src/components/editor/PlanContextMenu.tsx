@@ -8,6 +8,7 @@ import type { Point } from '@/model/geometry';
 import type { Mm } from '@/model/units';
 import type { PlanHit } from '@/lib/planHit';
 import { readClip } from '@/lib/clipboard';
+import { groupOf, wholeGroup } from '@/lib/group';
 import { wallFrame } from '@/geometry/openings';
 
 const QUARTER_TURN = Math.PI / 2;
@@ -138,8 +139,13 @@ function menuFor(hit: PlanHit, world: Point): Item[][] {
     if (hit.kind === 'inventory') {
       second.push({ label: item?.locked && !many ? 'Unlock' : 'Lock fixture', keys: 'L', run: () => store().toggleLockSelected() });
     }
+    // Keep them together, or take a group apart.
+    const members = selectedMembers(s);
+    const groups: Item[] = [];
+    if (many && !wholeGroup(s.project, members)) groups.push({ label: 'Group', keys: 'Ctrl+G', run: () => store().groupSelected() });
+    if (members.some((m) => groupOf(s.project, m).length > 1)) groups.push({ label: 'Ungroup', keys: 'Ctrl+Shift+G', run: () => store().ungroupSelected() });
     const last: Item[] = [{ label: `Delete ${what}`, keys: 'Del', danger: true, run: () => store().deleteSelected(), disabled: pillarLocked }];
-    return [first, second, last].filter((x) => x.length);
+    return [first, second, groups, last].filter((x) => x.length);
   }
 
   if (readOnly) return [];
