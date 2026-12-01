@@ -68,6 +68,9 @@ function besideOnWall(a: Obstacle, b: Obstacle): boolean {
   return Math.min(a1, b1) - Math.max(a0, b0) > 0.5 * Math.min(a1 - a0, b1 - b0);
 }
 
+/** From this height up (mm), what hangs on a wall is over everyone's head. */
+const OVERHEAD = 2000;
+
 /** Things that stand on the floor and block movement. */
 export function floorObstacles(project: Project): Obstacle[] {
   const out: Obstacle[] = project.pillars.map((p) => ({
@@ -80,7 +83,8 @@ export function floorObstacles(project: Project): Obstacle[] {
   for (const it of project.inventory) {
     const asset = findAsset(it.assetRef);
     if (it.size.height < MIN_OBSTACLE_HEIGHT) continue;
-    if (asset?.mountHeight) continue; // hangs on the wall above head height
+    // Hangs on the wall above head height (a logo): nothing on the floor meets it. A screen hangs lower, and is in the way of what stands at its wall.
+    if ((asset?.mountHeight ?? 0) >= OVERHEAD) continue;
     const display = asset?.category === 'Mannequins' ? 'mannequin' : asset?.id === ICONIC_TABLE ? 'iconic-table' : undefined;
     out.push({
       kind: 'inventory',

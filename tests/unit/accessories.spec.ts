@@ -1,13 +1,18 @@
 import { test, expect } from '@playwright/test';
 import {
+  FRONT_HANG,
   PRICE_SIGN,
   RACK_SIGN,
   TABLE_SIGN,
   TRAY_3X3,
   TRAY_3X5,
+  accessoryFits,
   accessoryHosts,
   accessoryOptions,
   freeShelf,
+  frontHangAt,
+  frontHangX,
+  hangBars,
   isAccessory,
   placeAccessories,
   roomFor,
@@ -43,7 +48,11 @@ test('each accessory belongs to its own fixtures', () => {
   expect(ids('105-17-001')).toEqual([TABLE_SIGN]);
   expect(ids('112-18-001')).toEqual([PRICE_SIGN]);
   expect(ids('112-18-002')).toEqual([PRICE_SIGN]);
-  expect(ids('105-99-003')).toEqual([]);
+  // Every wall unit with a sidehang bar takes front hangs; the shelf and screen units have no bar.
+  for (const unit of ['105-99-003', '105-99-006', '105-99-007', '105-99-008', '105-99-011', '105-99-012']) expect(ids(unit)).toEqual([FRONT_HANG]);
+  expect(ids('105-99-005')).toEqual([FRONT_HANG]);
+  expect(ids('105-99-009')).toEqual([]);
+  expect(isAccessory(FRONT_HANG)).toBe(true);
   expect(isAccessory(RACK_SIGN)).toBe(true);
   expect(isAccessory('105-06-001')).toBe(false);
 });
@@ -100,11 +109,11 @@ test('wall rack units take their own accessories', () => {
   const modules = ['105-99-003', '105-99-004', '105-99-010'];
   const rack = item(undefined, [{ id: 'a', assetRef: TRAY_3X5, module: 1, shelf: 2 }], modules);
   const hosts = accessoryHosts(rack);
-  expect(hosts.map((h) => h.module)).toEqual([1, 2]);
+  expect(hosts.map((h) => h.module)).toEqual([0, 1, 2]);
   const [p] = placeAccessories(rack);
   // Just check it is on that unit (753 mm either side of its centre).
-  expect(p!.x).toBeGreaterThan(hosts[0]!.x - 748);
-  expect(p!.x).toBeLessThan(hosts[0]!.x + 748);
+  expect(p!.x).toBeGreaterThan(hosts[1]!.x - 748);
+  expect(p!.x).toBeLessThan(hosts[1]!.x + 748);
 });
 
 test('accessories count in the parts list', () => {
@@ -119,4 +128,74 @@ test('accessories count in the parts list', () => {
   expect(qty(RACK_SIGN)).toBe(1);
   expect(qty(TRAY_3X3)).toBe(2);
   expect(qty('105-06-001')).toBe(1);
+});
+
+test('a front hang goes in hole 10 of the sidehang bar, from the left or from the right', () => {
+  // A 1400 unit: the bar is 1316 long between the uprights, with 34 slots. Hole 10 is 9.5 slots in: 368 mm, a bit under a third.
+  const [bar] = hangBars('105-99-003');
+  expect(bar!.x1 - bar!.x0).toBe(1316);
+  expect(frontHangX(bar!, 'left') - bar!.x0).toBeCloseTo(367.7, 1);
+  expect(bar!.x1 - frontHangX(bar!, 'right')).toBeCloseTo(367.7, 1);
+  expect((frontHangX(bar!, 'left') - bar!.x0) / 1316).toBeCloseTo(0.28, 2);
+  // A 700 unit has the same holes on a shorter bar: 368 mm from either end of its 620.
+  const [narrow] = hangBars('105-99-012');
+  expect(frontHangX(narrow!, 'left') - narrow!.x0).toBeCloseTo(368.1, 1);
+  // The Category Library's bar stops at the jeans unit.
+  const [short] = hangBars('105-99-008');
+  expect(short!.x1 - short!.x0).toBe(444);
+  expect(frontHangX(short!, 'left')).toBeGreaterThan(short!.x0);
+  expect(frontHangX(short!, 'left')).toBeLessThan(short!.x1);
+  expect(hangBars('105-99-004')).toEqual([]);
+
+  // On the unit: at the bar's height, its foot on the bar's front (386.5 mm from the wall), the arm reaching into the room.
+  const unit = item('105-99-003', [
+    { id: 'l', assetRef: FRONT_HANG, side: 'left' },
+    { id: 'r', assetRef: FRONT_HANG, side: 'right' },
+  ]);
+  const [l, r] = placeAccessories(unit);
+  expect(l!.x).toBeCloseTo(-658 + 367.7, 1);
+  expect(r!.x).toBeCloseTo(658 - 367.7, 1);
+  expect(l!.z).toBe(1865);
+  expect(l!.y).toBeCloseTo(386.5 - 434 / 2, 6);
+  // Its far end is 368 mm further out: well in front of the unit's own 434 mm.
+  expect(l!.y + findAsset(FRONT_HANG)!.size.depth).toBeGreaterThan(434 / 2 + 300);
+  const [host] = accessoryHosts(unit);
+  expect(frontHangAt(unit, host!, 'left')?.id).toBe('l');
+  expect(frontHangAt(unit, host!, 'right', 1)).toBeUndefined();
+  expect(roomFor(unit, host!, FRONT_HANG)).toBe(0);
+  // One without a side has no place.
+  expect(placeAccessories(item('105-99-003', [{ id: 'x', assetRef: FRONT_HANG }]))).toEqual([]);
+});
+
+test('a unit with two bars takes a front hang at each end of each', () => {
+  const bars = hangBars('105-99-006');
+  expect(bars.map((b) => b.name)).toEqual(['Upper bar', 'Lower bar']);
+  const unit = item('105-99-006', [
+    { id: 'a', assetRef: FRONT_HANG, side: 'left' },
+    { id: 'b', assetRef: FRONT_HANG, side: 'left', level: 1 },
+  ]);
+  const [host] = accessoryHosts(unit);
+  expect(roomFor(unit, host!, FRONT_HANG)).toBe(2);
+  expect(placeAccessories(unit).map((p) => p.z)).toEqual([2219, 1140]);
+  // In a rack it sits on its own unit, measured from the rack's back; swapped onto a unit with one bar, the lower one has no place.
+  const rack = item(undefined, [{ id: 'c', assetRef: FRONT_HANG, module: 1, side: 'right', level: 1 }], ['105-99-004', '105-99-006']);
+  const [p] = placeAccessories(rack);
+  const slot = accessoryHosts(rack).find((h) => h.module === 1)!;
+  expect(p!.x).toBeCloseTo(slot.x + 658 - 367.7, 1);
+  expect(p!.y).toBeCloseTo(386.5 - 542 / 2, 6);
+  expect(accessoryFits(rack.accessories![0]!, '105-99-006')).toBe(true);
+  expect(accessoryFits(rack.accessories![0]!, '105-99-003')).toBe(false);
+  expect(accessoryFits({ id: 'd', assetRef: FRONT_HANG, side: 'left' }, '105-99-003')).toBe(true);
+  expect(accessoryFits({ id: 'e', assetRef: FRONT_HANG, side: 'left' }, '105-99-004')).toBe(false);
+  expect(accessoryFits({ id: 'f', assetRef: TRAY_3X3, shelf: 1 }, '105-99-004')).toBe(true);
+  expect(accessoryFits({ id: 'g', assetRef: TRAY_3X3 }, undefined)).toBe(false);
+});
+
+test('front hangs count in the parts list, with no item number or price yet', () => {
+  const list = buildPartsList([item('105-99-003', [{ id: 'l', assetRef: FRONT_HANG, side: 'left' }, { id: 'r', assetRef: FRONT_HANG, side: 'right' }])]);
+  const row = list.rows.find((r) => r.name === 'Front Hang')!;
+  expect(row.quantity).toBe(2);
+  expect(row.itemNumber).toBe('');
+  expect(row.unitPriceEur).toBeUndefined();
+  expect(list.unitsWithoutPrice).toBe(2);
 });

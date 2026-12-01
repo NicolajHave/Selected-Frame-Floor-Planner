@@ -93,9 +93,17 @@ URL. No environment variables are needed.
    one. The PDF gets an **Electrical Plan** page (E1, E2… with type,
    wall, height and note), the outlets are drawn into the wall
    elevations at their height, and notes appear on the plan view.
-7. **Fixtures**: pick a catalog item and click the floor. Wall units and
-   logos snap to the nearest wall (`Alt` places freely); logos hang at
-   2.4 m and need walls of at least 2.6 m. Dragged fixtures snap to the
+7. **Fixtures**: pick a catalog item and click the floor. Wall units,
+   logos and wall screens snap to the nearest wall (`Alt` places
+   freely); logos hang at 2.4 m and need walls of at least 2.6 m.
+   **Wall screens** (Screens in the library) are an upright screen in a
+   steel frame, straight on the wall, in 55", 65" and 75", hung with
+   their middle 1.5 m up. A **front hang** (an arm that turns garments
+   to face the room) is added from a wall unit's own panel, like signs
+   and trays: one at the left or the right end of each sidehang bar, in
+   hole 10 from that end. Neither has a drawing, an item number or a
+   price yet: they are modelled after photos (see Catalog and 3D
+   models) and say "no item number" in the parts list. Dragged fixtures snap to the
    ones around them: edges and centres line up, and they stop exactly
    the minimum aisle (900 mm) from a neighbour beside them — orange
    lines show what they snapped to. Dragged or placed close to a wall
@@ -354,6 +362,13 @@ Done so far:
   shelf sections added
 - Modelled (`wall_units.py`, one shared frame with shelves, hanging
   rails, beams, mirror box, jeans unit or screen): all ten wall units
+- Modelled after photos, with no drawing yet: the wall screens in a
+  steel frame (`wall_screens.py`: an upright 16:9 panel of 55", 65" or
+  75" in a 40 mm surround, 90 mm deep) and the front hang
+  (`front_hang.py`: a 320 mm arm hooked over the sidehang bar). Their
+  sizes, the screens' hanging height and the hole the front hang goes
+  in (`src/lib/accessories.ts`) are to be checked against the real
+  parts
 - Tables: the Iconic Table is its STEP top (the file holds only the top)
   on a cylindrical foot; the Volume Table is modelled from the render and
   the quote (`tables.py`)

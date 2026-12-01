@@ -8,6 +8,7 @@ export type AssetCategory =
   | 'Tables'
   | 'Accessories'
   | 'Logos'
+  | 'Screens'
   | 'Mannequins'
   | 'Carpets';
 
@@ -18,6 +19,7 @@ export const ASSET_CATEGORIES: readonly AssetCategory[] = [
   'Tables',
   'Accessories',
   'Logos',
+  'Screens',
   'Mannequins',
   'Carpets',
 ] as const;
@@ -182,6 +184,9 @@ export const ASSET_CATALOG: readonly AssetEntry[] = [
     { material: SS, weightKg: 1.2, hsCodes: [HS_STEEL] }),
   entry('105-18-001', 'Floor Price Sign A5', 'Accessories', [180, 241, 51.2],
     { material: SS, weightKg: 0.9, hsCodes: [HS_STEEL] }),
+  // Not in the catalog and no drawing yet: modelled after the photo of one in a shop.
+  entry('front-hang', 'Front Hang', 'Accessories', [44, 368, 64],
+    { itemNumber: '', material: SS, hsCodes: [] }),
 
   // ---- Logos (wall-mounted; catalog leaves weight blank) ----
   entry('105-13-001', 'Corona Light Logo', 'Logos', [1200, 20, 225],
@@ -190,6 +195,16 @@ export const ASSET_CATALOG: readonly AssetEntry[] = [
     { ...LOGO, material: SS, hsCodes: [HS_STEEL] }),
   entry('105-13-LED', 'LED Logo', 'Logos', [1200, 25, 225],
     { ...LOGO, itemNumber: '', material: 'LED', hsCodes: ['9405618020'] }),
+
+  // ---- Wall screens in a steel frame (not in the catalog and no drawing yet:
+  //      an upright 16:9 panel in a 40 mm surround, 90 mm deep, after the photo
+  //      of one in a shop; hung with its middle at eye height, 1.5 m) ----
+  entry('wall-screen-55', 'Wall Screen 55" - Steel Frame', 'Screens', [765, 90, 1298],
+    { mount: 'wall', mountHeight: 851, minWallHeight: 2200, itemNumber: '', material: SS, hsCodes: [] }),
+  entry('wall-screen-65', 'Wall Screen 65" - Steel Frame', 'Screens', [889, 90, 1519],
+    { mount: 'wall', mountHeight: 740, minWallHeight: 2300, itemNumber: '', material: SS, hsCodes: [] }),
+  entry('wall-screen-75', 'Wall Screen 75" - Steel Frame', 'Screens', [1014, 90, 1740],
+    { mount: 'wall', mountHeight: 630, minWallHeight: 2400, itemNumber: '', material: SS, hsCodes: [] }),
 
   // ---- Mannequins (not in the catalog: the footprints are those of our models) ----
   entry('112-18-001', 'Long Torso Female', 'Mannequins', [444, 300, 1493],

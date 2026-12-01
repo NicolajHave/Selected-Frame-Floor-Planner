@@ -126,6 +126,9 @@ test.describe('layoutIssues', () => {
     const table = item('table', 3000, 3000, 1800, 1280);
     const logo = item('logo', 3000, 3000, 1200, 20, { assetRef: '105-13-015' });
     expect(layoutIssues(project([tray, table, logo]))).toEqual([]);
+    // A screen on the wall hangs lower than a logo: it is in the way of what stands where it hangs.
+    const screen = item('screen', 3000, 3000, 765, 90, { assetRef: 'wall-screen-55' });
+    expect(layoutIssues(project([table, screen])).map((i) => i.kind)).toEqual(['overlap']);
   });
 
   test('blocking the swing of a door', () => {
