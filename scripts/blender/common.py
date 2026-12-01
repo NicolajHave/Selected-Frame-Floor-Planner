@@ -41,7 +41,8 @@ MATERIALS = {
     'leather': dict(color=(0.13, 0.16, 0.12, 1), metallic=0.0, roughness=0.7),
     'linen': dict(color=(0.86, 0.76, 0.60, 1), metallic=0.0, roughness=0.85),
     'paper': dict(color=(0.96, 0.96, 0.95, 1), metallic=0.0, roughness=0.8),
-    'carpet': dict(color=(0.50, 0.46, 0.20, 1), metallic=0.0, roughness=1.0),
+    # The carpet is Ege's Forest Green: a dark, muted green (to the eye from their range: no colour number yet).
+    'carpet': dict(color=srgb('#2F4A3A'), metallic=0.0, roughness=1.0),
     # Lit parts: the glTF carries the emission, so the planner shows them glowing.
     'glow_warm': dict(color=(1.0, 0.86, 0.62, 1), metallic=0.0, roughness=0.5, emission=(1.0, 0.82, 0.55, 1), strength=2.0),
     'glow_white': dict(color=(0.98, 0.98, 0.97, 1), metallic=0.0, roughness=0.4, emission=(1.0, 1.0, 0.98, 1), strength=1.5),

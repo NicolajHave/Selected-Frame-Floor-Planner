@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePrefs } from '@/lib/prefs';
 import dynamic from 'next/dynamic';
 import { TopBar } from '../topbar/TopBar';
 import { Canvas } from '@/render/svg/Canvas';
@@ -78,6 +79,7 @@ export function PlannerShell() {
   const [shareError, setShareError] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
   useEffect(() => {
+    usePrefs.getState().load();
     // The guided tour runs on its own demo shop. Like a shared plan, it leaves this
     // browser's own autosaved plan untouched: nothing of the demo is saved.
     if (isTourUrl()) {
