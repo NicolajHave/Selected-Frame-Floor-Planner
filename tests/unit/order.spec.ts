@@ -22,28 +22,49 @@ const plan = [
   item('box', undefined, 'Cash desk'), // a placeholder, not in the catalogue
 ];
 
-test('one order per supplier, from the parts list; what is not in the catalogue is left out and named', () => {
+test('one order from the parts list: the mannequins are ordered with the fixtures; what is not in the catalogue is left out and named', () => {
   const order = buildOrder(buildPartsList(plan));
-  expect(order.suppliers.map((s) => s.supplier)).toEqual(['&elements', NO_SUPPLIER]);
+  // The price list names no supplier for the mannequins: they go on the main order, not on one of their own.
+  expect(order.suppliers.map((s) => s.supplier)).toEqual(['&elements']);
   const main = order.suppliers[0]!;
   expect(main.lines.map((l) => [l.pos, l.itemNumber, l.quantity])).toEqual([
-    [1, '105-06-001', 2],
-    [2, '105-17-007', 1],
+    [1, '112_18_001', 1],
+    [2, '105-06-001', 2],
+    [3, '105-17-007', 1],
   ]);
-  expect(main.units).toBe(3);
+  expect(main.units).toBe(4);
   // Every line has its price, and the total is their sum.
   expect(main.unitsWithoutPrice).toBe(0);
   expect(main.priceEur).toBeCloseTo(main.lines.reduce((n, l) => n + l.unitPriceEur! * l.quantity, 0), 6);
-  expect(main.priceEur).toBeGreaterThan(0);
-  // The SKU is the price list's, with its revision.
-  expect(main.lines[0]!.sku).toMatch(/^105-06-001/);
-
-  const mannequins = order.suppliers[1]!;
-  expect(mannequins.lines.map((l) => l.name)).toEqual(['Long Torso Female']);
-  expect(mannequins.lines[0]!.sku).toBe('112_99_040');
+  expect(main.priceEur).toBeGreaterThan(440);
+  // The SKU is the price list's, with its revision; the mannequin's is its own.
+  expect(main.lines[1]!.sku).toMatch(/^105-06-001/);
+  expect(main.lines[0]).toMatchObject({ name: 'Long Torso Female', sku: '112_99_040', unitPriceEur: 440 });
   expect(order.leftOut).toEqual([{ name: 'Cash desk', quantity: 1 }]);
 
+  // What has no price yet (a framed wall screen) is on the same order too, and counted as unpriced.
+  const withScreen = buildOrder(buildPartsList([...plan, item('s', 'wall-screen-55')])).suppliers;
+  expect(withScreen).toHaveLength(1);
+  expect(withScreen[0]!.lines.map((l) => l.name)).toContain('Wall Screen 55" - Steel Frame');
+  expect(withScreen[0]!.unitsWithoutPrice).toBe(1);
+
+  // With nothing on the plan that the price list names a supplier for, the order has no name on it.
+  const alone = buildOrder(buildPartsList([item('f', '112-18-001'), item('m', '112-18-002')])).suppliers;
+  expect(alone.map((s) => [s.supplier, s.units])).toEqual([[NO_SUPPLIER, 2]]);
+
   expect(buildOrder(buildPartsList([]))).toEqual({ suppliers: [], leftOut: [] });
+});
+
+test('where the price list names two suppliers, each has its order, and what has none named goes with the bigger one', () => {
+  const row = (name: string, quantity: number, supplier?: string) => ({
+    itemNumber: name, name, category: 'Racks', quantity, width: 1, depth: 1, height: 1, material: '', hsCodes: [], catalog: true, itemIds: [], supplier,
+  });
+  const parts = { rows: [row('a', 1, 'Small Co'), row('b', 3, 'Big Co'), row('c', 2), row('d', 1, 'Small Co')] } as unknown as Parameters<typeof buildOrder>[0];
+  const order = buildOrder(parts);
+  expect(order.suppliers.map((s) => [s.supplier, s.lines.map((l) => l.name), s.units])).toEqual([
+    ['Big Co', ['b', 'c'], 5],
+    ['Small Co', ['a', 'd'], 2],
+  ]);
 });
 
 test('the order as a spreadsheet: the head, then a row a line, in Excel\'s Danish form', () => {
@@ -67,7 +88,8 @@ test('the order as a spreadsheet: the head, then a row a line, in Excel\'s Danis
   expect(csv).toContain('Prices;EUR, Test list (2026-02-16)');
   const table = rows.slice(rows.indexOf('') + 1);
   expect(table[0]).toBe('Pos;Item number;SKU;Name;Qty;Width (mm);Depth (mm);Height (mm);Unit weight (kg);Unit price (EUR);Total (EUR)');
-  expect(table[1]!.split(';').slice(0, 5)).toEqual(['1', '105-06-001', order.lines[0]!.sku, order.lines[0]!.name, '2']);
+  expect(table[1]!.split(';').slice(0, 5)).toEqual(['1', '112_18_001', '112_99_040', 'Long Torso Female', '1']);
+  expect(table[2]!.split(';').slice(0, 5)).toEqual(['2', '105-06-001', order.lines[1]!.sku, order.lines[1]!.name, '2']);
   // Money with a decimal comma and two decimals.
   expect(table[1]!.split(';').at(-1)).toMatch(/^\d+,\d\d$/);
   expect(rows.at(-2)!.split(';')[3]).toBe('Total');

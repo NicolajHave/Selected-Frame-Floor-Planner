@@ -34,12 +34,12 @@ test('an order for the supplier from the parts list: a sheet to send and a sprea
   const before = (await saved(page)).updatedAt;
 
   await openOrder(page);
-  // One order per supplier: the big one first. The wall unit brings its two columns.
-  const lines = dialog(page).getByLabel('Lines from');
-  await expect(lines.locator('option')).toHaveText([/^&elements · 4 lines, 5 units$/, /^No supplier named · 1 line, 1 unit$/]);
+  // One order: the mannequin is ordered with the fixtures, so there is nothing to choose between.
+  // The wall unit brings its two columns.
+  await expect(dialog(page).getByLabel('Lines from')).toHaveCount(0);
   await expect(dialog(page).getByLabel('To', { exact: true })).toHaveValue('&elements');
-  // 1586 + 2 × 506 + 2 × 419 = 3436 €
-  await expect(page.getByTestId('order-summary')).toContainText('4 lines · 5 units · 3.436 €');
+  // 1586 + 2 × 506 + 2 × 419 + 440 = 3876 €
+  await expect(page.getByTestId('order-summary')).toContainText('5 lines · 6 units · 3.876 €');
   await expect(page.getByTestId('order-left-out')).toContainText('1 × Display table');
   // Nobody was asked to approve a plan that is only in this browser: nothing is said about it.
   await expect(page.getByTestId('order-approval')).toHaveCount(0);
@@ -61,10 +61,12 @@ test('an order for the supplier from the parts list: a sheet to send and a sprea
   expect(text).toContain('SKU 105-99-004-A');
   expect(text).toContain('1.506 × 517 × 2.288 mm');
   expect(text).toContain('105-06-001');
-  expect(text).toContain('3.436,00');
+  expect(text).toContain('3.876,00');
+  // The mannequin is a line of it, under its own number.
+  expect(text).toContain('Long Torso Female');
+  expect(text).toContain('SKU 112_99_040');
   expect(text).toContain('Prices in EUR');
   expect(text).toContain('not in this order (not in the catalogue): 1 × Display table');
-  expect(text).not.toContain('Long Torso');
   expect(text).not.toContain('Approv');
 
   const csv = await download(page, 'Spreadsheet (CSV)');
@@ -72,27 +74,17 @@ test('an order for the supplier from the parts list: a sheet to send and a sprea
   const rows = fs.readFileSync(csv.file, 'utf8');
   expect(rows.startsWith('\uFEFFOrder;PO 4711\r\nTo;&elements\r\n')).toBe(true);
   expect(rows).toContain('Floor Rack 1400;2;');
-  expect(rows).toMatch(/;;;Total;5;;;;[\d,]+;;3436,00\r\n$/);
+  expect(rows).toContain('112_99_040;Long Torso Female;1;');
+  expect(rows).toMatch(/;;;Total;6;;;;[\d,]+;;3876,00\r\n$/);
 
   // Without prices: none on the sheet.
   await dialog(page).getByRole('checkbox', { name: /With prices/ }).uncheck();
-  await expect(page.getByTestId('order-summary')).toHaveText(/^4 lines · 5 units/);
+  await expect(page.getByTestId('order-summary')).toHaveText(/^5 lines · 6 units/);
   await expect(page.getByTestId('order-summary')).not.toContainText('€');
   const bare = (await pdfText((await download(page, 'Order sheet (PDF)')).file)).join(' ');
-  expect(bare).not.toContain('3.436,00');
+  expect(bare).not.toContain('3.876,00');
   expect(bare).not.toContain('Prices in EUR');
   expect(bare).toContain('105-99-004');
-
-  // The mannequin's supplier is not named in the price list: its order has no name on it until one is typed.
-  await lines.selectOption({ index: 1 });
-  await expect(dialog(page).getByLabel('To', { exact: true })).toHaveValue('');
-  await dialog(page).getByLabel('To', { exact: true }).fill('Mannequin maker');
-  const second = await download(page, 'Spreadsheet (CSV)');
-  expect(second.name).toBe('untitled-plan-order.csv');
-  const mannequins = fs.readFileSync(second.file, 'utf8');
-  expect(mannequins).toContain('To;Mannequin maker');
-  expect(mannequins).toContain('112_99_040;Long Torso Female;1;');
-  expect(mannequins).not.toContain('Floor Rack');
 
   // What was filled in is there the next time — and it is not part of the plan, which has not changed.
   await page.keyboard.press('Escape');
