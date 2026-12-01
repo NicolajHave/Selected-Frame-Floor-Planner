@@ -47,6 +47,11 @@ test('the guided tour: every step lights up what it talks about, on the demo sho
       await expect(page.getByTestId('group-state')).toBeVisible();
       await expect(page.locator('[data-group-box]')).toBeVisible();
     } else if (step.view === '2d') await expect(page.locator('[data-group-box]')).toHaveCount(0);
+    // The step about exact placing has one rack selected: its distances are there, each a number to click and type.
+    if (step.fixture) {
+      await expect(page.getByTestId('details-panel').getByRole('textbox', { name: 'Name' })).toHaveValue(step.fixture);
+      await expect(page.locator('[data-guide] [data-dimension-field]').first()).toBeVisible();
+    }
     if (i < TOUR_STEPS.length - 1) await page.keyboard.press('ArrowRight');
   }
   // The last step offers the two ways on.
@@ -122,7 +127,8 @@ test('the tour is opened from the File menu, and one\'s own plan is as it was af
   await expect(page).toHaveURL(/\?tour=1$/);
   // The demo shop is on screen, not the plan that was.
   await page.keyboard.press('End');
-  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+  // On to the first step that shows the shop laid out.
+  for (let i = 0; i < TOUR_STEPS.findIndex((s) => s.scene === 'layout'); i++) await page.keyboard.press('ArrowRight');
   await expect(summary(page)).toContainText('Inventory items21');
   // Nothing of it reaches this browser's own plan.
   const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('sf-planner:project') ?? 'null')?.state?.project);

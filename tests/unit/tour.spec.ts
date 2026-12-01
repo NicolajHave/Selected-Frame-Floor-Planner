@@ -52,6 +52,12 @@ test('the tour\'s steps hold together', () => {
     if (step.hands) expect(step.targets?.length).toBeGreaterThan(0);
     // The group is only there once the shop is laid out.
     if (step.group) expect(TOUR_SCENES.indexOf(step.scene)).toBeGreaterThanOrEqual(TOUR_SCENES.indexOf('layout'));
+    // A fixture a step selects stands in the shop at that moment, on its own (not one of the group), and is shown in the plan.
+    if (step.fixture) {
+      expect(tourScene(step.scene).inventory.some((i) => i.name === step.fixture && !i.groupId), step.fixture).toBe(true);
+      expect(step.view).toBe('2d');
+      expect(step.group).toBeFalsy();
+    }
   }
   expect(lightsTheStage({ ...TOUR_STEPS[0]!, targets: ['stage'] })).toBe(true);
   expect(lightsTheStage({ ...TOUR_STEPS[0]!, targets: ['stage', 'finishes'] })).toBe(false);

@@ -287,11 +287,14 @@ URL. No environment variables are needed.
     puts the planner itself in a state — the room, the proposal, the 3D
     view, the floor — lights up the part it talks about and dims the
     rest. **→** and **←** (or the buttons) go on and back, **Esc** leaves;
-    in the 3D steps the shop can be turned meanwhile. Nothing of the demo
+    in the 3D steps the shop can be turned meanwhile, and where a step
+    has something selected (the group, a rack with its distances) it can
+    be tried there and then. Nothing of the demo
     is saved, and the plan in this browser is as it was afterwards. The
     steps are in `src/lib/tour/steps.ts`, the demo shop in
     `src/lib/tour/demo.ts`; the pictures of the link, the approval and
-    the PDF (`public/tour`) are screenshots of that same shop.
+    the PDF (`public/tour`) are screenshots of that same shop, and the
+    one of the wall rack builder a screenshot of the builder itself.
 14. **Cloud drive** (signed in): **Plan underlay → From cloud drive…**
     is a shared place for store drawings (PDF, DWG, DXF, PNG/JPG/WebP,
     up to 50 MB each). Upload a drawing once, tagged with its shop, and

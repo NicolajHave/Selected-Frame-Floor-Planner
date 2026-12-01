@@ -55,6 +55,7 @@ export function AssetLibrary() {
         <Group id="wall-racks" title="Wall racks" open={open} toggle={toggle}>
           <button
             onClick={() => openRackBuilder()}
+            data-tour="rack-builder"
             className="flex w-full flex-col gap-0.5 rounded-[2px] border border-wall-200 bg-wall-50 p-2 text-left hover:border-ink-500 hover:bg-wall-100"
           >
             <span className="text-[12px] font-medium text-ink-900">Build a wall rack…</span>
@@ -152,7 +153,7 @@ interface OpenGroups {
 }
 
 /** In the guided tour's demo the catalogue is open where its pictures are; what is folded there is not remembered. */
-const DEMO_OPEN = ['cat:Wall Units', 'cat:Racks', 'cat:Tables'];
+const DEMO_OPEN = ['wall-racks', 'cat:Wall Units', 'cat:Racks', 'cat:Tables'];
 
 function useOpenGroups() {
   const demo = usePlannerStore((s) => s.demo);
