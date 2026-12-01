@@ -120,8 +120,20 @@ URL. No environment variables are needed.
    its square, is what the layout check and the distances measure to.
    Dragged fixtures snap to the
    ones around them: edges and centres line up, and they stop exactly
-   the minimum aisle (900 mm) from a neighbour beside them — orange
-   lines show what they snapped to. Dragged or placed close to a wall
+   the minimum aisle (900 mm) from the neighbour next to them — orange
+   lines show what they snapped to. **Rows set their own spacing**: in
+   line with two others, a fixture falls into the gap those two have
+   between them (the first two of a row decide, the next ones follow),
+   and between two it stands as far from the one as from the other; both
+   gaps are shown while it is held. A **floor rack** moved against a
+   wall turns to lie along it — 0° along a wall across the plan, 90°
+   along one down it — unless **Turn along a wall it is moved against**
+   is unticked under Position & rotation (remembered in this browser;
+   `Alt` moves one freely). A **library fixture has the size it is made
+   in**: its Dimensions are shown, not typed; only a box (and a pillar)
+   can be resized. No names are written over fixtures on the plan: the
+   panel has them, and the pointer resting on a fixture shows its name.
+   Dragged or placed close to a wall
    (or partly into it), a free-standing fixture stands flush against the
    wall's inside face — in a corner against both walls — so it never pokes
    through and the layout check has nothing to say; drag it further out
@@ -145,7 +157,9 @@ URL. No environment variables are needed.
    layout or another plan in this browser.
    **Right-click** (without dragging — a right-drag still pans) opens a
    menu for what is under the pointer: a fixture or the selected group
-   (duplicate, copy, rotate, lock, delete), a door or window, a wall (add
+   (duplicate, copy, rotate, lock, delete; for a fixture that stands on
+   a wall, **Centre on wall n** puts it in the middle of that wall's
+   inside face), a door or window, a wall (add
    a door, double door, window or opening right there, add a corner, wall
    properties) or the floor (paste here, add a note or pillar, measure
    from here, select all). With a tool in hand, right-click puts it down.
@@ -304,6 +318,7 @@ metrics for other tools.
 | Exact wall length while drawing     | type mm, then `Enter`    |
 | Place without wall snapping         | hold `Alt`               |
 | Duplicate selected                  | `Cmd/Ctrl + D`           |
+| Move selected 10 mm / 100 mm (plan) | arrow keys / `Shift` + arrow keys |
 | Group / ungroup selected            | `Cmd/Ctrl + G` / `Shift + Cmd/Ctrl + G` |
 | Add to / take out of the selection  | `Shift` + click          |
 | Select everything in a box          | `Shift` + drag on empty floor (plan and 3D) |

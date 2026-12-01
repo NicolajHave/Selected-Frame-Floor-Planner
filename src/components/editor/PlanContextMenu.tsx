@@ -9,6 +9,8 @@ import type { Mm } from '@/model/units';
 import type { PlanHit } from '@/lib/planHit';
 import { readClip } from '@/lib/clipboard';
 import { groupOf, wholeGroup } from '@/lib/group';
+import { itemMount } from '@/lib/racks';
+import { centreOnWallMove } from '@/lib/wallCentre';
 import { wallFrame } from '@/geometry/openings';
 
 const QUARTER_TURN = Math.PI / 2;
@@ -138,6 +140,16 @@ function menuFor(hit: PlanHit, world: Point): Item[][] {
     }
     if (hit.kind === 'inventory') {
       second.push({ label: item?.locked && !many ? 'Unlock' : 'Lock fixture', keys: 'L', run: () => store().toggleLockSelected() });
+    }
+    // A fixture that stands on a wall can be put in the middle of it.
+    const centre = item && !many && itemMount(item) === 'wall' ? centreOnWallMove(s.project.room, item) : null;
+    if (centre && item) {
+      const there = Math.hypot(centre.dx, centre.dy) < 0.5;
+      second.push({
+        label: `Centre on wall ${centre.edgeIndex + 1}`,
+        run: () => store().translateSelected(centre.dx, centre.dy),
+        disabled: there ? 'It is in the middle of the wall already' : item.locked ? 'The fixture is locked' : false,
+      });
     }
     // Keep them together, or take a group apart.
     const members = selectedMembers(s);

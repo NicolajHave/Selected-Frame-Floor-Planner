@@ -25,6 +25,8 @@ import type {
   Mm,
   Radians,
 } from '@/model';
+import type { Size3D } from '@/model/geometry';
+import { usePrefs } from '@/lib/prefs';
 import { mm, rad } from '@/model/units';
 import { newId } from '@/lib/id';
 import * as variants from '@/lib/variants';
@@ -36,7 +38,7 @@ import { clipCount, makeClip, placeClip, readClip, writeClip } from '@/lib/clipb
 import { CURRENT_SCHEMA, migrate } from '@/lib/schema';
 import { isColor, overlayFinish } from '@/lib/finishes';
 import { snapPoint } from '@/geometry/snap';
-import { normalizeAngle, pushToWalls, snapToWall } from '@/geometry/wallSnap';
+import { normalizeAngle, pushToWalls, snapToWall, turnAlongWall } from '@/geometry/wallSnap';
 import { rectCorners } from '@/geometry/transform';
 import { scaleRoomByCorner as scaleRoom, setCornerAngle as turnWall, type Turn } from '@/geometry/corners';
 import { boxOf, snapToObjects, squareAngle, type SnapGuide } from '@/geometry/objectSnap';
@@ -482,6 +484,12 @@ const formatMm = (v: number) => `${Math.round(v).toLocaleString('da-DK')} mm`;
 function copyAccessories(list: readonly Accessory[]): Accessory[] {
   return list.map((a) => ({ ...a, id: newId('acc') }));
 }
+
+const sameSize = (a: Size3D, b: Size3D) => a.width === b.width && a.depth === b.depth && a.height === b.height;
+
+/** Floor racks are what turns to lie along a wall; tables, podiums and mannequins stand as they are put. */
+const turnsToWalls = (it: Pick<InventoryItem, 'assetRef' | 'modules'>) =>
+  !it.modules?.length && findAsset(it.assetRef)?.category === 'Racks';
 
 /** A rack's accessories that have their place on the unit they name. */
 function rackAccessories(rack: PendingRack): Accessory[] {
@@ -1919,6 +1927,13 @@ export const usePlannerStore = create<PlannerState>()(
             // A locked fixture keeps its place, turn, size and units; its name may change.
             const moves = (['position', 'rotation', 'size', 'modules', 'assetRef'] as const).some((k) => k in patch);
             if (moves && itemBlocked(s, it)) return;
+            // A library fixture has the size it is made in: it can only be put back to that.
+            const made = it.modules?.length ? undefined : findAsset(it.assetRef);
+            if (patch.size && made && !sameSize({ ...it.size, ...patch.size }, made.size)) {
+              const { size: _, ...rest } = patch;
+              if (Object.keys(rest).length === 0) return;
+              patch = rest;
+            }
             record(s);
             Object.assign(it, patch);
             if (patch.size) it.size = { ...it.size, ...patch.size };
@@ -1937,6 +1952,15 @@ export const usePlannerStore = create<PlannerState>()(
                 ? snapToWall(s.project.room, p, it.size.depth)
                 : null;
             let guides: SnapGuide[] = [];
+            // A floor rack moved against a wall turns to lie along it (unless that is switched off, or Alt holds it free).
+            if (!hit && opts?.wallSnap !== false && usePrefs.getState().turnToWall && turnsToWalls(it) && s.project.room?.closed) {
+              const faces = innerOutline(s.project.room);
+              if (faces) {
+                const touched = pushToWalls(faces, p, it.size, it.rotation, 12 / s.view.zoom);
+                const turned = turnAlongWall(faces, touched.faces, it.size, it.rotation);
+                if (turned !== null) it.rotation = turned;
+              }
+            }
             if (hit) {
               it.position = hit.position;
               it.rotation = hit.rotation;

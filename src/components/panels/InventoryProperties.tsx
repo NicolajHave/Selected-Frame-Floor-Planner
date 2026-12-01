@@ -9,6 +9,7 @@ import { Segmented } from '../ui/Segmented';
 import { Button } from '../ui/Button';
 import { LockIcon } from '../ui/LockIcon';
 import { findAsset } from '@/lib/assetCatalog';
+import { usePrefs } from '@/lib/prefs';
 import { wallHeightNear } from '@/geometry/wallStyle';
 import { SIDED, partSide, rackAssets, rackSummary } from '@/lib/racks';
 import { ObjectIssues } from './LayoutCheckSection';
@@ -26,12 +27,18 @@ export function InventoryProperties({ id }: { id: string }) {
   const openRackBuilder = usePlannerStore((s) => s.openRackBuilder);
   const setItemsLocked = usePlannerStore((s) => s.setItemsLocked);
   const setUnitMirrored = usePlannerStore((s) => s.setUnitMirrored);
+  const turnToWall = usePrefs((s) => s.turnToWall);
+  const setTurnToWall = usePrefs((s) => s.setTurnToWall);
   if (!item) return null;
   const locked = !!item.locked;
   const asset = findAsset(item.assetRef);
   const rack = item.modules?.length ? item.modules : null;
   const side = partSide(item.assetRef, !!item.mirrored?.[0]);
   const round = item.shape === 'round' && !asset && !rack;
+  const resized =
+    !!asset && (item.size.width !== asset.size.width || item.size.depth !== asset.size.depth || item.size.height !== asset.size.height);
+  // Floor racks turn to lie along a wall they are moved against, unless that is switched off.
+  const turns = !rack && asset?.category === 'Racks';
 
   return (
     <div className="flex h-full flex-col">
@@ -135,7 +142,40 @@ export function InventoryProperties({ id }: { id: string }) {
         </>
       )}
 
-      {!rack && (
+      {/* A library fixture has the size it is made in: shown, not changed. */}
+      {!rack && asset && (
+        <Section title="Dimensions">
+          <dl className="grid grid-cols-3 gap-3 text-[12px]" data-testid="fixed-size">
+            {(
+              [
+                ['Width', item.size.width],
+                ['Depth', item.size.depth],
+                ['Height', item.size.height],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="flex flex-col gap-0.5">
+                <dt className="text-[10px] uppercase tracking-widest2 text-ink-500">{label}</dt>
+                <dd className="font-mono text-ink-900">{Math.round(value).toLocaleString('da-DK')} mm</dd>
+              </div>
+            ))}
+          </dl>
+          {resized ? (
+            <div className="flex items-start gap-2 text-[11px] leading-snug text-ink-700" data-testid="resized-note">
+              <span className="flex-1">
+                This one was given another size earlier. It is made {Math.round(asset.size.width).toLocaleString('da-DK')} ×{' '}
+                {Math.round(asset.size.depth).toLocaleString('da-DK')} × {Math.round(asset.size.height).toLocaleString('da-DK')} mm.
+              </span>
+              <button className="shrink-0 font-medium text-ink-900 underline" onClick={() => updateInventory(id, { size: { ...asset.size } })}>
+                Back to that
+              </button>
+            </div>
+          ) : (
+            <p className="text-[11px] text-ink-500">The size it is made in. Only a box can be resized.</p>
+          )}
+        </Section>
+      )}
+
+      {!rack && !asset && (
         <Section title="Dimensions">
           {/* A box that is not from the catalog can be round; a catalog fixture has its own shape. */}
           {!asset && (
@@ -223,6 +263,18 @@ export function InventoryProperties({ id }: { id: string }) {
           // One degree a step; a whole hold is one undo step.
           stepper={{ by: 1, onStart: beginGesture, onEnd: endGesture }}
         />
+        {turns && (
+          <label className="flex items-start gap-2 text-[12px] text-ink-900" data-testid="turn-to-wall">
+            <input type="checkbox" className="mt-[3px]" checked={turnToWall} onChange={(e) => setTurnToWall(e.target.checked)} />
+            <span>
+              Turn along a wall it is moved against
+              <span className="block text-[11px] leading-snug text-ink-500">
+                0° along a wall across the plan, 90° along one down it. For every floor rack, in this browser. Hold Alt to
+                move one freely.
+              </span>
+            </span>
+          </label>
+        )}
       </Section>
 
       <div className="h-px bg-wall-200" />

@@ -138,3 +138,36 @@ export function pushToWalls(
   }
   return { position: { x: c.x as Mm, y: c.y as Mm }, faces };
 }
+
+/**
+ * The rotation that lays an item's long side along the wall it was moved
+ * against (`faces`: what pushToWalls found it standing at). Null when it
+ * touches no wall, or already lies along one it touches — in a corner it
+ * stays as it is. Of the two ways round it can lie, the one nearer to how
+ * it is turned now; from square-on that is the smaller angle: 0° along a
+ * wall across the plan, 90° along one down it.
+ */
+export function turnAlongWall(
+  inner: readonly Point[],
+  faces: readonly number[],
+  size: { width: number; depth: number },
+  rotation: number,
+): Radians | null {
+  if (!faces.length) return null;
+  const n = inner.length;
+  // Its long side runs along local x, or along local y when it is deeper than wide.
+  const quarter = size.width >= size.depth ? 0 : Math.PI / 2;
+  const along = faces.map((i) => {
+    const a = inner[i]!;
+    const b = inner[(i + 1) % n]!;
+    return Math.atan2(b.y - a.y, b.x - a.x);
+  });
+  if (along.some((wall) => Math.abs(Math.sin(wall - (rotation + quarter))) < 0.02)) return null;
+  const ways = [normalizeAngle(along[0]! - quarter), normalizeAngle(along[0]! - quarter + Math.PI)].sort((p, q) => p - q);
+  const off = (r: number) => {
+    const d = Math.abs(normalizeAngle(r - rotation));
+    return Math.min(d, 2 * Math.PI - d);
+  };
+  // The first is the smaller angle: it wins a tie.
+  return off(ways[1]!) < off(ways[0]!) - 1e-6 ? ways[1]! : ways[0]!;
+}
