@@ -109,6 +109,8 @@ test('going back shows the shop as it was; nothing under the shade can be used; 
 });
 
 test('the tour is opened from the File menu, and one\'s own plan is as it was afterwards', async ({ page }) => {
+  // Every step of the tour, the demo shop in 3D twice, then back to the planner: more than half a minute where 3D is drawn in software.
+  test.slow();
   await openFresh(page);
   await drawRoom(page);
   const mine = await saved(page);
