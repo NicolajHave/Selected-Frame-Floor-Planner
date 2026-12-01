@@ -25,7 +25,11 @@ export interface OrderDetails {
 
 export const emptyOrderDetails = (contact = ''): OrderDetails => ({ to: '', reference: '', deliverTo: '', wanted: '', contact, note: '' });
 
-/** Lines of the price list that name no supplier (the mannequins). */
+/**
+ * What an order is called when the price list names no supplier for anything
+ * on it. Where it names one for the rest, what it names none for (the
+ * mannequins, anything without a price yet) is ordered with the rest.
+ */
 export const NO_SUPPLIER = 'No supplier named';
 
 export interface OrderLine {
@@ -57,7 +61,11 @@ export interface SupplierOrder {
 }
 
 export interface Order {
-  /** One order per supplier, the one with most units first; lines without a supplier last. */
+  /**
+   * One order per supplier the price list names, the one with most units
+   * first. What it names no supplier for goes on that first, main order: the
+   * mannequins are ordered with the fixtures.
+   */
   suppliers: SupplierOrder[];
   /** What is on the plan but cannot be ordered: placeholders that are not in the catalogue. */
   leftOut: { name: string; quantity: number }[];
@@ -79,16 +87,23 @@ function line(r: PartsListRow, pos: number): OrderLine {
   };
 }
 
-/** Splits the parts list into one order per supplier. */
+/** Splits the parts list into one order per supplier; what has no supplier named goes with the main one. */
 export function buildOrder(parts: PartsList): Order {
-  const bySupplier = new Map<string, PartsListRow[]>();
   const leftOut: Order['leftOut'] = [];
-  for (const r of parts.rows) {
-    if (!r.catalog) {
-      leftOut.push({ name: r.name, quantity: r.quantity });
-      continue;
-    }
-    const key = r.supplier?.trim() || NO_SUPPLIER;
+  const ordered = parts.rows.filter((r) => {
+    if (!r.catalog) leftOut.push({ name: r.name, quantity: r.quantity });
+    return r.catalog;
+  });
+  // The main order: the named supplier with most units (the first named on a tie).
+  const units = new Map<string, number>();
+  for (const r of ordered) {
+    const named = r.supplier?.trim();
+    if (named) units.set(named, (units.get(named) ?? 0) + r.quantity);
+  }
+  const main = [...units].sort((a, b) => b[1] - a[1])[0]?.[0] ?? NO_SUPPLIER;
+  const bySupplier = new Map<string, PartsListRow[]>();
+  for (const r of ordered) {
+    const key = r.supplier?.trim() || main;
     const rows = bySupplier.get(key);
     if (rows) rows.push(r);
     else bySupplier.set(key, [r]);

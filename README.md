@@ -219,7 +219,9 @@ URL. No environment variables are needed.
    price list, marked †); a shared view-only link never shows them, and
    the PDF includes them only when you tick **Prices in the parts list**.
    **Order for the supplier…** makes an order from the parts list as it
-   stands: one per supplier (the price list says who delivers what), as
+   stands: one per supplier the price list names, and what it names no
+   supplier for — the mannequins, anything without a price yet — goes
+   on the main order with the fixtures; as
    an A4 sheet (PDF) to send and a spreadsheet (CSV) to work on. Each
    line has the item number, SKU, size, weight and quantity, and the
    prices when **With prices** is ticked. You fill in who it goes to, a
