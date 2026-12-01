@@ -85,7 +85,16 @@ URL. No environment variables are needed.
    wall units together side by side with a 3D preview. **Place on plan**
    and click next to a wall: the rack snaps to it as one piece. Select it
    and **Edit rack…** to change its units later; the parts list and PDF
-   count each unit.
+   count each unit. The drawing is the editor: click a unit in it and
+   the tools under the drawing move it left or right, change it for
+   another unit in the same place, take it out, turn a mirror or the
+   Category Library's library section to the other side, and hang a
+   front hang on either end of its sidehang bar. A unit added from the
+   list goes in after the unit that is picked (at the end when none
+   is). What hangs on or lies in a unit follows it when it is moved. A
+   mirror or Category Library unit on its own is turned from its panel
+   (**Which way round**); `mirrored` on the fixture keeps it, one entry
+   per unit.
 6. **Electrical & notes** (library): sockets, double sockets, network,
    LED logo power, screens and switches go on a wall at a height you set
    (with a note for the electrician); floor boxes go anywhere on the

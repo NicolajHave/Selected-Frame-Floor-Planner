@@ -14,7 +14,7 @@ import { MM } from '../units';
 import { useFloorDrag } from './useFloorDrag';
 import { SelectionBox } from './SelectionBox';
 import { useSceneMode } from './mode';
-import { rackSlots } from '@/lib/racks';
+import { SIDED, rackSlots } from '@/lib/racks';
 import { placeAccessories } from '@/lib/accessories';
 
 export function InventoryMeshes({ items }: { items: InventoryItem[] }) {
@@ -46,16 +46,19 @@ function InventoryMesh({ item, selected }: { item: InventoryItem; selected: bool
   return (
     <group position={position} rotation={rotation} userData={{ stageId: item.id }} {...(interactive ? handlers : {})}>
       {item.modules?.length ? (
-        <RackModels modules={item.modules} interactive={interactive} />
+        <RackModels modules={item.modules} mirrored={item.mirrored} interactive={interactive} />
       ) : asset?.glbUrl ? (
-        interactive ? (
-          <Suspense fallback={<PlaceholderBox item={item} />}>
+        // A sided unit built the other way round is its model, left for right.
+        <group scale={[item.mirrored?.[0] && SIDED[asset.id] ? -1 : 1, 1, 1]}>
+          {interactive ? (
+            <Suspense fallback={<PlaceholderBox item={item} />}>
+              <GlbModel url={asset.glbUrl} />
+            </Suspense>
+          ) : (
+            // Stills wait (in the scene's Suspense) for every model to load.
             <GlbModel url={asset.glbUrl} />
-          </Suspense>
-        ) : (
-          // Stills wait (in the scene's Suspense) for every model to load.
-          <GlbModel url={asset.glbUrl} />
-        )
+          )}
+        </group>
       ) : (
         <PlaceholderBox item={item} />
       )}
@@ -68,10 +71,10 @@ function InventoryMesh({ item, selected }: { item: InventoryItem; selected: bool
 }
 
 /** The units of a wall rack side by side, their backs lined up. */
-function RackModels({ modules, interactive }: { modules: string[]; interactive: boolean }) {
+function RackModels({ modules, mirrored, interactive }: { modules: string[]; mirrored?: boolean[]; interactive: boolean }) {
   return (
     <>
-      {rackSlots(modules).map((slot, i) => {
+      {rackSlots(modules, mirrored).map((slot, i) => {
         const a = slot.asset;
         const pos: [number, number, number] = [slot.x * MM, 0, slot.y * MM];
         const box = (
@@ -82,7 +85,7 @@ function RackModels({ modules, interactive }: { modules: string[]; interactive: 
         );
         if (!a.glbUrl) return <group key={i}>{box}</group>;
         return (
-          <group key={i} position={pos}>
+          <group key={i} position={pos} scale={[slot.mirrored ? -1 : 1, 1, 1]}>
             {interactive ? (
               <Suspense fallback={<group position={[-pos[0], 0, -pos[2]]}>{box}</group>}>
                 <GlbModel url={a.glbUrl} />

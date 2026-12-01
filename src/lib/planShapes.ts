@@ -1,7 +1,7 @@
 import type { InventoryItem } from '@/model/objects';
 import type { Point } from '@/model/geometry';
 import { findAsset } from './assetCatalog';
-import { rackSlots } from './racks';
+import { SIDED, rackSlots } from './racks';
 import { placeAccessories } from './accessories';
 import data from './planShapes.json';
 
@@ -32,7 +32,7 @@ export function planShape(assetId: string): PlanShape | null {
  * model shape, so the plan falls back to the footprint rectangle.
  */
 export function itemPlanShape(
-  item: Pick<InventoryItem, 'assetRef' | 'modules' | 'accessories'>,
+  item: Pick<InventoryItem, 'assetRef' | 'modules' | 'accessories' | 'mirrored'>,
 ): PlanShape | null {
   const base = baseShape(item);
   if (!base || !item.accessories?.length) return base;
@@ -47,25 +47,29 @@ export function itemPlanShape(
   return { ...base, extra };
 }
 
-function baseShape(item: Pick<InventoryItem, 'assetRef' | 'modules'>): PlanShape | null {
+function baseShape(item: Pick<InventoryItem, 'assetRef' | 'modules' | 'mirrored'>): PlanShape | null {
   if (item.modules?.length) {
     const out: PlanShape = { fill: [], lines: [] };
-    for (const slot of rackSlots(item.modules)) {
+    for (const slot of rackSlots(item.modules, item.mirrored)) {
       const s = planShape(slot.asset.id);
       if (!s) return null;
-      const move = (r: Pt[]) => r.map(([x, y]) => [x + slot.x, y + slot.y] as Pt);
+      // A unit built the other way round is its own shape, left for right.
+      const move = (r: Pt[]) => r.map(([x, y]) => [(slot.mirrored ? -x : x) + slot.x, y + slot.y] as Pt);
       out.fill.push(...s.fill.map(move));
       out.lines.push(...s.lines.map(move));
     }
     return out;
   }
   const asset = findAsset(item.assetRef);
-  return asset ? planShape(asset.id) : null;
+  const s = asset ? planShape(asset.id) : null;
+  if (!s || !asset || !item.mirrored?.[0] || !SIDED[asset.id]) return s;
+  const flip = (r: Pt[]) => r.map(([x, y]) => [-x, y] as Pt);
+  return { ...s, fill: s.fill.map(flip), lines: s.lines.map(flip) };
 }
 
 /** The shape placed in the plan: rotated about and moved to the item's position. */
 export function placedPlanShape(
-  item: Pick<InventoryItem, 'assetRef' | 'modules' | 'accessories' | 'position' | 'rotation'>,
+  item: Pick<InventoryItem, 'assetRef' | 'modules' | 'accessories' | 'mirrored' | 'position' | 'rotation'>,
 ): { fill: Point[][]; lines: Point[][]; extra: Point[][] } | null {
   const s = itemPlanShape(item);
   if (!s) return null;

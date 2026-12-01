@@ -9,7 +9,7 @@ import { Button } from '../ui/Button';
 import { LockIcon } from '../ui/LockIcon';
 import { findAsset } from '@/lib/assetCatalog';
 import { wallHeightNear } from '@/geometry/wallStyle';
-import { rackAssets, rackSummary } from '@/lib/racks';
+import { SIDED, partSide, rackAssets, rackSummary } from '@/lib/racks';
 import { ObjectIssues } from './LayoutCheckSection';
 import { AccessoriesSection } from './AccessoriesSection';
 
@@ -24,10 +24,12 @@ export function InventoryProperties({ id }: { id: string }) {
 
   const openRackBuilder = usePlannerStore((s) => s.openRackBuilder);
   const setItemsLocked = usePlannerStore((s) => s.setItemsLocked);
+  const setUnitMirrored = usePlannerStore((s) => s.setUnitMirrored);
   if (!item) return null;
   const locked = !!item.locked;
   const asset = findAsset(item.assetRef);
   const rack = item.modules?.length ? item.modules : null;
+  const side = partSide(item.assetRef, !!item.mirrored?.[0]);
 
   return (
     <div className="flex h-full flex-col">
@@ -100,6 +102,32 @@ export function InventoryProperties({ id }: { id: string }) {
             <Button variant="subtle" className="justify-center" onClick={() => openRackBuilder(item.id)}>
               Edit rack…
             </Button>
+          </Section>
+          <div className="h-px bg-wall-200" />
+        </>
+      )}
+
+      {/* A unit on its own that is not the same from both sides: which way round it is built. */}
+      {!rack && side && asset && (
+        <>
+          <Section title="Which way round">
+            <div className="flex items-center gap-2" data-testid="unit-side">
+              <span className="flex-1 text-[12px] text-ink-700">{SIDED[asset.id]!.part} on the</span>
+              {(['left', 'right'] as const).map((s) => (
+                <Button
+                  key={s}
+                  variant="subtle"
+                  active={side === s}
+                  aria-pressed={side === s}
+                  aria-label={`${SIDED[asset.id]!.part} on the ${s}`}
+                  disabled={locked}
+                  onClick={() => setUnitMirrored(id, 0, s !== SIDED[asset.id]!.side)}
+                >
+                  {s === 'left' ? 'Left' : 'Right'}
+                </Button>
+              ))}
+            </div>
+            <p className="text-[11px] text-ink-500">Seen from the front. In a wall rack, pick the unit in the rack&rsquo;s drawing to turn it.</p>
           </Section>
           <div className="h-px bg-wall-200" />
         </>
