@@ -90,7 +90,8 @@ interface PlacedObjectBase {
 
 export interface Pillar extends PlacedObjectBase {
   type: 'pillar';
-  shape: ShapeType;      // 'round' reserved for post-MVP
+  /** 'round': a round pillar; its width and depth are its diameter. An interior wall is always 'rect'. */
+  shape: ShapeType;
   /**
    * 'wall': an interior wall — a long, thin, free-standing piece of wall
    * drawn between two points (lib/partition.ts). Its width is its length,
@@ -116,6 +117,11 @@ export interface InventoryItem extends PlacedObjectBase {
    * entry per unit of a wall rack; a single entry for a unit on its own.
    */
   mirrored?: boolean[];
+  /**
+   * 'round' for a round box (a placeholder that is not from the catalog): its
+   * width and depth are its diameter. Catalog fixtures have their own shape.
+   */
+  shape?: ShapeType;
   /** Locked in place: it can't be moved, turned, resized or deleted until unlocked. */
   locked?: boolean;
   /** Signs and trays that belong to this fixture (lib/accessories.ts). */

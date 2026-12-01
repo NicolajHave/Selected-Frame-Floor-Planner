@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { convexOverlap, outlineGap, pointInPolygon, rayHit } from '@/geometry/footprint';
-import { clearanceGuides, innerOutline, layoutIssues } from '@/lib/layout';
-import { rectCorners } from '@/geometry/transform';
+import { clearanceGuides, innerOutline, layoutIssues, moveForDistance } from '@/lib/layout';
+import { footprint, rectCorners, roundOutline } from '@/geometry/transform';
 import type { Project } from '@/model/project';
 import type { InventoryItem, Opening, Pillar } from '@/model/objects';
 import type { Mm, Radians } from '@/model/units';
@@ -174,3 +174,57 @@ test('mannequins styled with the Iconic Table are one display: no overlap or ais
   expect(layoutIssues(project([table, atWall])).map((i) => i.kind)).toEqual(['aisle']);
 });
 
+
+// ---- round pillars and boxes ----
+
+test('a round outline is measured as a circle: its outermost points are on the plan\'s axes', () => {
+  const round = footprint({ position: P(3000, 3000), size: { width: 1000 as Mm, depth: 1000 as Mm }, rotation: 0.7 as Radians, shape: 'round' });
+  expect(round).toHaveLength(48);
+  const xs = round.map((p) => p.x);
+  const ys = round.map((p) => p.y);
+  // Exactly its radius either way, however it is turned.
+  expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((v) => Math.round(v * 1000) / 1000)).toEqual([2500, 3500, 2500, 3500]);
+  for (const p of round) expect(Math.hypot(p.x - 3000, p.y - 3000)).toBeCloseTo(500, 6);
+  // Without the shape it is its rectangle, as before.
+  expect(footprint({ position: P(3000, 3000), size: { width: 1000 as Mm, depth: 600 as Mm }, rotation: 0 as Radians })).toEqual(box(3000, 3000, 1000, 600));
+  // Wider than deep, it is an oval that turns with the object.
+  const oval = roundOutline(P(0, 0), { width: 2000 as Mm, depth: 1000 as Mm }, (Math.PI / 2) as Radians);
+  expect(Math.max(...oval.map((p) => p.y))).toBeCloseTo(1000, 6);
+  expect(Math.max(...oval.map((p) => p.x))).toBeCloseTo(500, 6);
+});
+
+test('a round pillar is in the way only where it is: its corners are not there', () => {
+  const pillar = (shape: 'rect' | 'round'): Pillar => ({ id: 'pil', type: 'pillar', shape, position: P(5000, 3500), size: { width: 1000 as Mm, depth: 1000 as Mm, height: 2700 as Mm }, rotation: 0 as Radians });
+  // A table whose corner reaches into the pillar's square by 100 mm each way, but stays 66 mm clear of its circle.
+  const table = item('table', 5900, 4400, 1000, 1000);
+  expect(layoutIssues(project([table], [], [pillar('rect')]), 0).map((i) => i.kind)).toEqual(['overlap']);
+  expect(layoutIssues(project([table], [], [pillar('round')]), 0)).toEqual([]);
+  // Pushed in until it meets the circle, it overlaps again.
+  expect(layoutIssues(project([item('table', 5800, 4300, 1000, 1000)], [], [pillar('round')]), 0).map((i) => i.kind)).toEqual(['overlap']);
+
+  // The distances round it are from its outermost points: centre less radius, to the wall's inside face.
+  const guides = clearanceGuides(project([], [], [pillar('round')]), footprint(pillar('round')), 'pil');
+  const by = Object.fromEntries(guides.map((g) => [g.side, Math.round(g.distance)]));
+  expect(by).toEqual({ left: 5000 - 500 - 60, right: 10000 - 60 - 5500, up: 3500 - 500 - 60, down: 7000 - 60 - 4000 });
+  // A round box is measured the same way.
+  const roundBox = item('box', 2000, 2000, 800, 800, { shape: 'round' });
+  const round = clearanceGuides(project([roundBox]), footprint(roundBox), 'box');
+  expect(Math.round(round.find((g) => g.side === 'left')!.distance)).toBe(2000 - 400 - 60);
+});
+
+test('a typed distance says how far to move: towards what it measures to when it shrinks', () => {
+  const p = project([item('a', 3000, 3000, 1000, 1000), item('b', 6000, 3000, 1000, 1000)]);
+  const guides = clearanceGuides(p, box(3000, 3000, 1000, 1000), 'a');
+  const side = (s: string) => guides.find((g) => g.side === s)!;
+  expect(side('left').distance).toBeCloseTo(2440);
+  // 2440 to the left wall now; 500 wanted: 1940 to the left.
+  expect(moveForDistance(side('left'), 500)).toEqual({ dx: -1940, dy: 0 });
+  // 2000 to the neighbour on the right; 2500 wanted: 500 away from it.
+  expect(moveForDistance(side('right'), 2500)).toEqual({ dx: -500, dy: 0 });
+  expect(moveForDistance(side('right'), 900)).toEqual({ dx: 1100, dy: 0 });
+  // Up the plan is towards smaller y.
+  expect(moveForDistance(side('up'), 1000)).toEqual({ dx: 0, dy: -1440 });
+  expect(moveForDistance(side('down'), 0).dy).toBeCloseTo(7000 - 60 - 3500, 6);
+  // Less than nothing is nothing: flush against it.
+  expect(moveForDistance(side('left'), -50)).toEqual({ dx: -2440, dy: 0 });
+});

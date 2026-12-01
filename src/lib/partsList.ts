@@ -25,6 +25,8 @@ export interface PartsListRow {
   totalHangers?: number;
   /** False for placeholders that aren't in the SIS catalog. */
   catalog: boolean;
+  /** A round box: its width is its diameter. */
+  round?: boolean;
   /** The placed inventory items this row counts. */
   itemIds: string[];
   /** SKU in the price system, when it differs from the item number. */
@@ -70,7 +72,7 @@ export function buildPartsList(inventory: InventoryItem[]): PartsList {
   for (const { item, asset } of units) {
     const key = asset
       ? `asset:${asset.id}`
-      : `custom:${item.name}:${item.size.width}x${item.size.depth}x${item.size.height}`;
+      : `custom:${item.name}:${item.shape === 'round' ? 'round:' : ''}${item.size.width}x${item.size.depth}x${item.size.height}`;
     const existing = byKey.get(key);
     if (existing) {
       existing.quantity += 1;
@@ -109,6 +111,7 @@ export function buildPartsList(inventory: InventoryItem[]): PartsList {
             hsCodes: [],
             catalog: false,
             itemIds: [item.id],
+            ...(item.shape === 'round' ? { round: true } : {}),
           },
     );
   }

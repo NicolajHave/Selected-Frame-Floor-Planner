@@ -112,7 +112,13 @@ URL. No environment variables are needed.
    and trays: one at the left or the right end of each sidehang bar, in
    hole 10 from that end. Neither has a drawing, an item number or a
    price yet: they are modelled after photos (see Catalog and 3D
-   models) and say "no item number" in the parts list. Dragged fixtures snap to the
+   models) and say "no item number" in the parts list. A **pillar** and
+   a **box** (the placeholder that is not from the catalog) can be
+   **round**: choose Rectangular or Round under Dimensions in its panel.
+   A round one has a diameter, is drawn round in the plan, the 3D view
+   and the PDF, and is in the way only where it is: its outline, not
+   its square, is what the layout check and the distances measure to.
+   Dragged fixtures snap to the
    ones around them: edges and centres line up, and they stop exactly
    the minimum aisle (900 mm) from a neighbour beside them — orange
    lines show what they snapped to. Dragged or placed close to a wall
@@ -144,7 +150,12 @@ URL. No environment variables are needed.
    properties) or the floor (paste here, add a note or pillar, measure
    from here, select all). With a tool in hand, right-click puts it down.
 9. **Distances and layout check**: the selected object shows its
-   distance to the nearest wall or object in each direction. The panel
+   distance to the nearest wall or object in each direction. Each of
+   those numbers can be clicked and typed: `Enter` (or clicking
+   elsewhere) moves the object so the distance is exactly that, `Esc`
+   leaves it; one undo step each. What is locked stays where it is, and
+   one of a group takes its group along. (With several selected there
+   are no distances to type.) The panel
    (nothing selected) lists overlaps, objects in walls, blocked doors and
    aisles narrower than the minimum (900 mm by default, editable); they
    are marked on the plan and counted in the footer. **Measure** (top

@@ -4,6 +4,7 @@ import { usePlannerStore } from '@/store/plannerStore';
 import { degToRad, mm, radToDeg } from '@/model/units';
 import { Section } from '../ui/Section';
 import { NumberField } from '../ui/NumberField';
+import { Segmented } from '../ui/Segmented';
 import { Button } from '../ui/Button';
 import { ObjectIssues } from './LayoutCheckSection';
 
@@ -17,13 +18,14 @@ export function PillarProperties({ id }: { id: string }) {
 
   if (!pillar) return null;
   const wall = pillar.kind === 'wall';
+  const round = pillar.shape === 'round' && !wall;
 
   return (
     <div className="flex h-full flex-col">
       <Section title={wall ? 'Interior wall' : 'Pillar'}>
         <div className="flex flex-col gap-1">
           <p className="font-display text-[18px] italic leading-tight text-ink-900">
-            {wall ? `Interior wall, ${(pillar.size.width / 1000).toFixed(2)} m` : 'Structural pillar'}
+            {wall ? `Interior wall, ${(pillar.size.width / 1000).toFixed(2)} m` : round ? 'Round pillar' : 'Structural pillar'}
           </p>
           <p className="text-[11px] text-ink-500 font-mono">{pillar.id}</p>
         </div>
@@ -33,6 +35,34 @@ export function PillarProperties({ id }: { id: string }) {
       <div className="h-px bg-wall-200" />
 
       <Section title="Dimensions">
+        {/* A pillar is square-cornered or round; an interior wall is a wall. */}
+        {!wall && (
+          <Segmented
+            label="Shape"
+            value={round ? 'round' : 'rect'}
+            options={[
+              { value: 'rect', label: 'Rectangular' },
+              { value: 'round', label: 'Round' },
+            ]}
+            onChange={(shape) =>
+              updatePillar(id, {
+                shape,
+                // Round: its width is its diameter.
+                ...(shape === 'round' ? { size: { ...pillar.size, depth: pillar.size.width } } : {}),
+              })
+            }
+          />
+        )}
+        {round ? (
+          <NumberField
+            label="Diameter"
+            unit="mm"
+            value={pillar.size.width}
+            step={10}
+            min={20}
+            onCommit={(v) => updatePillar(id, { size: { ...pillar.size, width: mm(v), depth: mm(v) } })}
+          />
+        ) : (
         <div className="grid grid-cols-2 gap-3">
           <NumberField
             label={wall ? 'Length' : 'Width'}
@@ -51,6 +81,7 @@ export function PillarProperties({ id }: { id: string }) {
             onCommit={(v) => updatePillar(id, { size: { ...pillar.size, depth: mm(v) } })}
           />
         </div>
+        )}
         <NumberField
           label="Height"
           unit="mm"

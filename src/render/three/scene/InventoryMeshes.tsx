@@ -150,9 +150,10 @@ function PlaceholderBox({ item }: { item: InventoryItem }) {
   const w = item.size.width * MM;
   const d = item.size.depth * MM;
   const h = item.size.height * MM;
+  const round = item.shape === 'round';
   return (
-    <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-      <boxGeometry args={[w, h, d]} />
+    <mesh position={[0, h / 2, 0]} scale={round ? [1, 1, d / w] : [1, 1, 1]} castShadow receiveShadow>
+      {round ? <cylinderGeometry args={[w / 2, w / 2, h, 48]} /> : <boxGeometry args={[w, h, d]} />}
       <meshStandardMaterial color="#AEB59F" roughness={0.8} metalness={0} />
     </mesh>
   );
