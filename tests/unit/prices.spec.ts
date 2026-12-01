@@ -27,7 +27,8 @@ test('every price points at a catalog item', () => {
   for (const id of Object.keys(PRICES)) expect(findAsset(id), id).toBeTruthy();
   // Only these have no price yet: not in the system export nor the supplier calculation.
   const unpriced = ASSET_CATALOG.filter((a) => !PRICES[a.id]).map((a) => a.id);
-  expect(unpriced).toEqual(['105-15-002', '105-13-LED', '105-19-001']);
+  // The front hang and the framed wall screens are new: they have no item number or price yet.
+  expect(unpriced).toEqual(['105-15-002', 'front-hang', '105-13-LED', 'wall-screen-55', 'wall-screen-65', 'wall-screen-75', '105-19-001']);
 });
 
 test('wall units side by side share columns; separate ones each have two', () => {

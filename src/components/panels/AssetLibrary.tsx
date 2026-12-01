@@ -242,7 +242,8 @@ function AssetCard({ asset, active, onPick }: CardProps) {
       <AssetThumbnail asset={asset} active={active} />
       <div className="flex flex-col">
         <span className="truncate text-[12px] font-medium text-ink-900">{asset.name}</span>
-        <span className="text-[10px] uppercase tracking-widest2 text-ink-500">{asset.id}</span>
+        {/* What has no item number yet says so, rather than show the planner's own name for it. */}
+        <span className="text-[10px] uppercase tracking-widest2 text-ink-500">{asset.itemNumber ? asset.id : 'No item number yet'}</span>
         <span className="mt-1 font-mono text-[10px] text-ink-500">
           {formatLength(asset.size.width)} × {formatLength(asset.size.depth)} ×{' '}
           {formatLength(asset.size.height)}

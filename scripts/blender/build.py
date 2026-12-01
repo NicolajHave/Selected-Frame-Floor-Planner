@@ -63,6 +63,10 @@ MODELS = [
     'mannequin_female',
     'mannequin_male',
     'carpet',
+    'wall_screen_55',
+    'wall_screen_65',
+    'wall_screen_75',
+    'front_hang',
 ]
 
 

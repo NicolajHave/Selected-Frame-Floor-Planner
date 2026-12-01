@@ -19,8 +19,9 @@ export const TRAY_3X3 = '105-15-003';
 export const TRAY_3X5 = '105-15-004';
 export const TABLE_SIGN = '105-13-023';
 export const PRICE_SIGN = '105-18-001';
+export const FRONT_HANG = 'front-hang';
 
-export const ACCESSORY_IDS: readonly string[] = [RACK_SIGN, LEATHER_TRAY, TRAY_3X3, TRAY_3X5, TABLE_SIGN, PRICE_SIGN];
+export const ACCESSORY_IDS: readonly string[] = [RACK_SIGN, LEATHER_TRAY, TRAY_3X3, TRAY_3X5, TABLE_SIGN, PRICE_SIGN, FRONT_HANG];
 export const isAccessory = (assetId: string | undefined) => !!assetId && ACCESSORY_IDS.includes(assetId);
 
 /** Floor racks: the middle of the double post at the thick end, and its top. */
@@ -52,6 +53,50 @@ const SHELF_Y = -517 / 2 + (117 + 517) / 2;
 /** Clearance at the shelf ends and between trays, mm. */
 const TRAY_GAP = 15;
 
+/**
+ * The slotted sidehang bars of the wall units that have one (scripts/blender/
+ * wall_units.py): where each runs between the uprights, from the unit's
+ * centre, and how high its middle is. Units with two levels have two.
+ */
+export interface HangBar {
+  x0: number;
+  x1: number;
+  z: number;
+  name: string;
+}
+const WIDE = { x0: -658, x1: 658 };
+const NARROW = { x0: -310, x1: 310 };
+const BAR_Z = 1865;
+const UPPER_Z = 2219;
+const LOWER_Z = 1140;
+const HANG_BARS: Record<string, HangBar[]> = {
+  '105-99-003': [{ ...WIDE, z: BAR_Z, name: 'Sidehang bar' }],
+  '105-99-005': [{ ...WIDE, z: BAR_Z, name: 'Sidehang bar' }],
+  '105-99-006': [{ ...WIDE, z: UPPER_Z, name: 'Upper bar' }, { ...WIDE, z: LOWER_Z, name: 'Lower bar' }],
+  '105-99-007': [{ ...WIDE, z: BAR_Z, name: 'Sidehang bar' }],
+  // The bar stops at the jeans unit, which takes the right-hand 872 mm.
+  '105-99-008': [{ x0: -658, x1: -214, z: BAR_Z, name: 'Sidehang bar' }],
+  '105-99-011': [{ ...NARROW, z: UPPER_Z, name: 'Upper bar' }, { ...NARROW, z: LOWER_Z, name: 'Lower bar' }],
+  '105-99-012': [{ ...NARROW, z: BAR_Z, name: 'Sidehang bar' }],
+};
+/** The bars of a wall unit a front hang can go on; none for units without a sidehang bar. */
+export const hangBars = (hostAssetId: string): readonly HangBar[] => HANG_BARS[hostAssetId] ?? [];
+
+/** A front hang goes in this hole of the bar, counted from the end it is nearest. */
+export const FRONT_HANG_HOLE = 10;
+/** The bar's slots are about this far apart (as the models draw them: an even number along the bar). */
+const SLOT_PITCH = 38;
+/** The bar's front face, mm from the wall: the uprights stand 345 off it and the bar is in their plane. */
+const BAR_FRONT = 386.5;
+
+/** Where along the unit (mm from its centre) hole 10 of `bar` is, counted from `side`. */
+export function frontHangX(bar: HangBar, side: 'left' | 'right'): number {
+  const length = bar.x1 - bar.x0;
+  const pitch = length / Math.max(2, Math.floor(length / SLOT_PITCH));
+  const in_ = (FRONT_HANG_HOLE - 0.5) * pitch;
+  return side === 'left' ? bar.x0 + in_ : bar.x1 - in_;
+}
+
 const ICONIC_TABLE = '105-17-007';
 const VOLUME_TABLE = '105-17-001';
 const MANNEQUINS = ['112-18-001', '112-18-002'];
@@ -69,14 +114,20 @@ const RULES: Record<string, Rule> = {
   [TRAY_3X5]: { hosts: Object.keys(SHELF_UNITS), max: Infinity },
   [TABLE_SIGN]: { hosts: [VOLUME_TABLE], max: 2 },
   [PRICE_SIGN]: { hosts: MANNEQUINS, max: 1 },
+  // One at each end of each bar; `roomFor` counts the bars.
+  [FRONT_HANG]: { hosts: Object.keys(HANG_BARS), max: 2 },
 };
+
+/** Most of an accessory a host unit takes. */
+const mostOf = (assetRef: string, hostAssetId: string) =>
+  assetRef === FRONT_HANG ? 2 * hangBars(hostAssetId).length : (RULES[assetRef]?.max ?? 0);
 
 /** The accessories a catalog item takes, with how many of each. */
 export function accessoryOptions(hostAssetId: string | undefined): { asset: AssetEntry; max: number }[] {
   if (!hostAssetId) return [];
   return ACCESSORY_IDS.filter((id) => RULES[id]!.hosts.includes(hostAssetId)).map((id) => ({
     asset: findAsset(id)!,
-    max: RULES[id]!.max,
+    max: mostOf(id, hostAssetId),
   }));
 }
 
@@ -164,6 +215,10 @@ export function placeAccessories(
       } else if (a.assetRef === PRICE_SIGN) {
         // On the floor just in front of the mannequin.
         p = { x: 0, y: host.asset.size.depth / 2 + 40 + asset.size.depth / 2, z: 0 };
+      } else if (a.assetRef === FRONT_HANG) {
+        // Hooked on the bar's front, in hole 10 from its end, reaching into the room.
+        const bar = hangBars(hostId)[a.level ?? 0];
+        if (bar && a.side) p = { x: frontHangX(bar, a.side), y: BAR_FRONT - host.asset.size.depth / 2, z: bar.z };
       } else {
         const shelf = a.shelf ?? 0;
         const x = rows[shelf]?.get(a.id);
@@ -204,5 +259,21 @@ export function roomFor(
   const rule = RULES[assetRef];
   if (!rule?.hosts.includes(host.asset.id)) return 0;
   const used = (item.accessories ?? []).filter((a) => onHost(a, host) && a.assetRef === assetRef).length;
-  return rule.max - used;
+  return mostOf(assetRef, host.asset.id) - used;
+}
+
+/** The front hang at one end of one bar of the host, if there is one. */
+export function frontHangAt(
+  item: Pick<InventoryItem, 'accessories'>,
+  host: AccessoryHost,
+  side: 'left' | 'right',
+  level = 0,
+): Accessory | undefined {
+  return (item.accessories ?? []).find((a) => onHost(a, host) && a.assetRef === FRONT_HANG && a.side === side && (a.level ?? 0) === level);
+}
+
+/** Whether an accessory still has its place on a unit of this kind (a rack's units can be swapped). */
+export function accessoryFits(a: Accessory, hostAssetId: string | undefined): boolean {
+  if (!hostAssetId || !RULES[a.assetRef]?.hosts.includes(hostAssetId)) return false;
+  return a.assetRef !== FRONT_HANG || (!!a.side && (a.level ?? 0) < hangBars(hostAssetId).length);
 }

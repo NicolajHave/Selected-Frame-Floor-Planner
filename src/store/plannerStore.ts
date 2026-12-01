@@ -64,7 +64,7 @@ import { RACK_CATEGORY, itemMount, rackSize } from '@/lib/racks';
 import { alignPositions, distributePositions, groupIdOf, groupOf, isGroupable, regrouper, rotatePositions, tidyGroups, withGroups, type AlignMode } from '@/lib/group';
 import { batchedLocalStorage } from '@/lib/autosaveStorage';
 import { outset } from '@/lib/wallTrace';
-import { TRAY_3X3, TRAY_3X5, accessoryHosts, accessoryOptions, freeShelf, roomFor } from '@/lib/accessories';
+import { FRONT_HANG, TRAY_3X3, TRAY_3X5, accessoryFits, accessoryHosts, freeShelf, frontHangAt, hangBars, roomFor } from '@/lib/accessories';
 import { LAYOUT_LOCKED_MESSAGE, isLayoutKind, isLocked, itemLockedMessage } from '@/lib/locks';
 import type { CloudProject, CloudRole, SaveResult, SharedProject } from '@/lib/cloud/api';
 
@@ -366,7 +366,8 @@ interface PlannerState {
   /** Explain why something can't be moved (a press on a locked thing). */
   explainLock: (sel: Selection) => void;
   /** Add a sign or tray to a fixture (or to unit `module` of a wall rack). */
-  addAccessory: (itemId: string, assetRef: string, module?: number) => void;
+  /** `spot`: for a front hang, which end of which bar. */
+  addAccessory: (itemId: string, assetRef: string, module?: number, spot?: { side: 'left' | 'right'; level?: number }) => void;
   removeAccessory: (itemId: string, accessoryId: string) => void;
   /** Move a tray to another shelf of its unit. */
   setAccessoryShelf: (itemId: string, accessoryId: string, shelf: number) => void;
@@ -2271,13 +2272,16 @@ export const usePlannerStore = create<PlannerState>()(
             }
           }),
 
-        addAccessory: (itemId, assetRef, module) =>
+        addAccessory: (itemId, assetRef, module, spot) =>
           set((s) => {
             const it = s.project.inventory.find((x) => x.id === itemId);
             if (!it || itemBlocked(s, it)) return;
             const host = accessoryHosts(it).find((h) => h.module === module);
             const asset = findAsset(assetRef);
             if (!host || !asset || roomFor(it, host, assetRef) <= 0) return;
+            // A front hang has its end of its bar, and only one goes there.
+            const level = spot?.level ?? 0;
+            if (assetRef === FRONT_HANG && (!spot || level >= hangBars(host.asset.id).length || frontHangAt(it, host, spot.side, level))) return;
             let shelf: number | undefined;
             if (assetRef === TRAY_3X3 || assetRef === TRAY_3X5) {
               const free = freeShelf(it, host, assetRef);
@@ -2293,6 +2297,7 @@ export const usePlannerStore = create<PlannerState>()(
               assetRef,
               ...(module !== undefined ? { module } : {}),
               ...(shelf !== undefined ? { shelf } : {}),
+              ...(assetRef === FRONT_HANG && spot ? { side: spot.side, ...(level ? { level } : {}) } : {}),
             });
             touch(s.project);
           }),
@@ -2364,7 +2369,7 @@ export const usePlannerStore = create<PlannerState>()(
             if (it.accessories) {
               const kept = it.accessories.filter((a) => {
                 const ref = a.module !== undefined ? rack.modules[a.module] : undefined;
-                return !!ref && accessoryOptions(ref).some((o) => o.asset.id === a.assetRef);
+                return accessoryFits(a, ref);
               });
               if (kept.length) it.accessories = kept;
               else delete it.accessories;

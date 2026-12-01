@@ -124,6 +124,10 @@ export interface Accessory {
   module?: number;
   /** Trays: which shelf, 0 = lowest. */
   shelf?: number;
+  /** Front hangs: which end of the sidehang bar it is counted from, seen from the front. */
+  side?: 'left' | 'right';
+  /** Front hangs on a unit with two bars: 0 = the upper bar, 1 = the lower. */
+  level?: number;
 }
 
 export type PlacedObject = Pillar | InventoryItem;
