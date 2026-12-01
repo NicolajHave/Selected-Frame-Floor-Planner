@@ -1,7 +1,8 @@
 'use client';
 
 import type { Pillar } from '@/model/objects';
-import { usePlannerStore } from '@/store/plannerStore';
+import { useShallow } from 'zustand/react/shallow';
+import { selectedMembers, usePlannerStore } from '@/store/plannerStore';
 import { MM } from '../units';
 import { useFloorDrag } from './useFloorDrag';
 import { SelectionBox } from './SelectionBox';
@@ -9,13 +10,13 @@ import { useSceneMode } from './mode';
 
 /** `wallColor`: what the room's walls are painted; interior walls are painted the same. */
 export function Pillars({ pillars, wallColor }: { pillars: Pillar[]; wallColor: string }) {
-  const selectedId = usePlannerStore((s) =>
-    s.selection?.kind === 'pillar' ? s.selection.id : null,
+  const selected = usePlannerStore(
+    useShallow((s) => selectedMembers(s).filter((m) => m.kind === 'pillar').map((m) => m.id)),
   );
   return (
     <group>
       {pillars.map((p) => (
-        <PillarMesh key={p.id} pillar={p} selected={p.id === selectedId} wallColor={wallColor} />
+        <PillarMesh key={p.id} pillar={p} selected={selected.includes(p.id)} wallColor={wallColor} />
       ))}
     </group>
   );

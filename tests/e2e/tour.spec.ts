@@ -41,6 +41,12 @@ test('the guided tour: every step lights up what it talks about, on the demo sho
     // … and the demo shop at its moment.
     if (step.scene === 'empty') await expect(summary(page)).toContainText('Corners0');
     if (step.scene === 'room') await expect(page.locator('[data-wall]')).toHaveCount(step.view === '2d' ? 4 : 0);
+    // The step about groups has the demo's group selected: the table and its two mannequins, framed as one.
+    if (step.group) {
+      await expect(page.getByTestId('group-count')).toHaveText('3 selected');
+      await expect(page.getByTestId('group-state')).toBeVisible();
+      await expect(page.locator('[data-group-box]')).toBeVisible();
+    } else if (step.view === '2d') await expect(page.locator('[data-group-box]')).toHaveCount(0);
     if (i < TOUR_STEPS.length - 1) await page.keyboard.press('ArrowRight');
   }
   // The last step offers the two ways on.
@@ -50,6 +56,8 @@ test('the guided tour: every step lights up what it talks about, on the demo sho
 });
 
 test('going back shows the shop as it was; nothing under the shade can be used; Esc leaves', async ({ page }) => {
+  // Nine steps and then the whole demo shop in 3D, drawn in software where the tests run: the usual half minute is too little there.
+  test.slow();
   await openTour(page);
   const at = (title: string) => TOUR_STEPS.findIndex((s) => s.title === title);
   const goTo = async (i: number) => {

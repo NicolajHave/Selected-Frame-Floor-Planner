@@ -21,6 +21,7 @@ import { isColor, roomFloor, roomWallColor, wallColorName } from '@/lib/finishes
 import { buildPartsList, type PartsList } from './partsList';
 import { DEFAULT_MIN_AISLE, innerOutline, layoutIssues } from './layout';
 import { elevationShots, overviewShots, wallLabels, type ElevationSpec, type ViewSpec } from './views';
+import { wallDims } from './elevationDims';
 import { INK, MARGIN, MUTED, PAGE_H, PAGE_W, SAGE, fit, font, num, today } from './pdf/style';
 import { resolveSrc } from './assets';
 import {
@@ -174,6 +175,7 @@ export async function buildPlanPdf(project: Project, opts: PdfOptions): Promise<
         height: e.height,
         label: elLabels.get(e.id) ?? '',
       })),
+    (spec) => wallDims(project, spec.wallIndex),
   );
   drawListPages(doc, info, project, parts, !!opts.prices);
   numberPages(doc);

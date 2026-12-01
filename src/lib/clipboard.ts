@@ -2,6 +2,7 @@ import type { Point } from '@/model/geometry';
 import type { InventoryItem, Pillar, PlanNote } from '@/model/objects';
 import type { Mm } from '@/model/units';
 import { newId } from './id';
+import { regrouper } from './group';
 
 /**
  * The planner's clipboard: fixtures (with their accessories), pillars and
@@ -63,15 +64,21 @@ export function placeClip(c: Clip, at: Point): { inventory: InventoryItem[]; pil
   const dx = at.x - c.centre.x;
   const dy = at.y - c.centre.y;
   const move = (p: Point): Point => ({ x: (p.x + dx) as Mm, y: (p.y + dy) as Mm });
+  // What was grouped when copied is a group again where it lands, apart from the originals.
+  const count = new Map<string, number>();
+  for (const o of [...c.inventory, ...c.pillars, ...c.notes]) if (o.groupId) count.set(o.groupId, (count.get(o.groupId) ?? 0) + 1);
+  const fresh = regrouper(() => newId('grp'));
+  const group = (o: { groupId?: string }) => ({ groupId: o.groupId && (count.get(o.groupId) ?? 0) > 1 ? fresh(o.groupId) : undefined });
   return {
     inventory: c.inventory.map((it) => ({
       ...it,
       id: newId('inv'),
       position: move(it.position),
       locked: undefined,
+      ...group(it),
       ...(it.accessories ? { accessories: it.accessories.map((a) => ({ ...a, id: newId('acc') })) } : {}),
     })),
-    pillars: c.pillars.map((p) => ({ ...p, id: newId('pil'), position: move(p.position) })),
-    notes: c.notes.map((n) => ({ ...n, id: newId('note'), position: move(n.position), ...(n.target ? { target: move(n.target) } : {}) })),
+    pillars: c.pillars.map((p) => ({ ...p, id: newId('pil'), position: move(p.position), ...group(p) })),
+    notes: c.notes.map((n) => ({ ...n, id: newId('note'), position: move(n.position), ...(n.target ? { target: move(n.target) } : {}), ...group(n) })),
   };
 }

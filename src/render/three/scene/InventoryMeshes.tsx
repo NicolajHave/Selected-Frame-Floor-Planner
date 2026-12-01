@@ -8,7 +8,8 @@ import { hasSurroundings, withoutSurroundings } from './surroundings';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { InventoryItem } from '@/model/objects';
 import { findAsset } from '@/lib/assetCatalog';
-import { usePlannerStore } from '@/store/plannerStore';
+import { useShallow } from 'zustand/react/shallow';
+import { selectedMembers, usePlannerStore } from '@/store/plannerStore';
 import { MM } from '../units';
 import { useFloorDrag } from './useFloorDrag';
 import { SelectionBox } from './SelectionBox';
@@ -17,13 +18,14 @@ import { rackSlots } from '@/lib/racks';
 import { placeAccessories } from '@/lib/accessories';
 
 export function InventoryMeshes({ items }: { items: InventoryItem[] }) {
-  const selectedId = usePlannerStore((s) =>
-    s.selection?.kind === 'inventory' ? s.selection.id : null,
+  // Everything selected shows its box: one fixture, several, or a group.
+  const selected = usePlannerStore(
+    useShallow((s) => selectedMembers(s).filter((m) => m.kind === 'inventory').map((m) => m.id)),
   );
   return (
     <group>
       {items.map((item) => (
-        <InventoryMesh key={item.id} item={item} selected={item.id === selectedId} />
+        <InventoryMesh key={item.id} item={item} selected={selected.includes(item.id)} />
       ))}
     </group>
   );

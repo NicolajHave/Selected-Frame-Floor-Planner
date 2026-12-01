@@ -58,6 +58,13 @@ test('export an A3 presentation PDF: cover, concept, 3D views, plan, elevations,
   expect(elevations).toContain('10,00 m long');
   expect(elevations).toContain('2.400'); // logo bottom edge
   expect(elevations).toContain('mm');
+  // Under each wall, its measures: the wall between its neighbours' faces, and what stands against it.
+  expect(elevations).toContain('wall, inside');
+  expect(elevations).toContain('9.880'); // 10 m corner to corner, less half a wall at each end
+  expect(elevations).toContain('fixtures');
+  expect(elevations).toContain('1.506'); // the wall unit's width
+  expect(elevations).toContain('doors, windows');
+  expect(elevations).toContain('900'); // the door
   // Parts list, checks and notes
   const list = pageWith(pages, 'Parts list & checks');
   expect(list).toContain('Parts list');

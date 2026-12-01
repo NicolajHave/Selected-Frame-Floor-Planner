@@ -1,6 +1,7 @@
 import type { jsPDF as JsPdf } from 'jspdf';
 import type { Project } from '@/model/project';
 import type { ElevationSpec, PictureLabel } from '../views';
+import type { DimRow, WallDims } from '../elevationDims';
 import { wallFrame } from '@/geometry/openings';
 import { wallHeightOf, wallStyle } from '@/geometry/wallStyle';
 import {
@@ -355,6 +356,10 @@ export interface ElevationMark {
 }
 const CAPTION = 7;
 const LADDER = 26;
+/** Under each picture: the measures along the wall, a line per row. */
+const DIM_ROW = 4.6;
+const DIMS = 3 * DIM_ROW + 2.4;
+const DIM_CAPTION: Record<DimRow['kind'], string> = { openings: 'doors, windows', fixtures: 'fixtures', wall: 'wall, inside' };
 
 export interface ElevationLayout {
   cols: number;
@@ -379,7 +384,7 @@ export function elevationLayout(project: Project): ElevationLayout {
   const rows = 2;
   const cellW = (VIEW_BOX.w - (cols - 1) * CELL_GAP) / cols;
   const cellH = (VIEW_BOX.h - (rows - 1) * CELL_GAP) / rows;
-  return { cols, rows, cellW, cellH, imgW: cellW - LADDER, imgH: cellH - CAPTION };
+  return { cols, rows, cellW, cellH, imgW: cellW - LADDER, imgH: cellH - CAPTION - DIMS };
 }
 
 export function drawElevationPages(
@@ -389,6 +394,7 @@ export function drawElevationPages(
   images: Record<string, string>,
   layout: ElevationLayout,
   marksFor: (spec: ElevationSpec) => ElevationMark[] = () => [],
+  dimsFor: (spec: ElevationSpec) => WallDims | null = () => null,
 ) {
   const perPage = layout.cols * layout.rows;
   specs.forEach((spec, k) => {
@@ -399,7 +405,7 @@ export function drawElevationPages(
     const slot = k % perPage;
     const x = VIEW_BOX.x + (slot % layout.cols) * (layout.cellW + CELL_GAP);
     const y = VIEW_BOX.y + Math.floor(slot / layout.cols) * (layout.cellH + CELL_GAP);
-    drawElevation(doc, spec, images[spec.shot.id], x, y, layout, marksFor(spec));
+    drawElevation(doc, spec, images[spec.shot.id], x, y, layout, marksFor(spec), dimsFor(spec));
   });
 }
 
@@ -411,6 +417,7 @@ function drawElevation(
   y: number,
   layout: ElevationLayout,
   marks: ElevationMark[],
+  dims: WallDims | null,
 ) {
   // "W1", as the wall is numbered on the plan and in the 3D views.
   const label = `Wall ${spec.wallIndex + 1} (W${spec.wallIndex + 1})`;
@@ -476,4 +483,35 @@ function drawElevation(
   }
   font(doc, 6, 'normal', MUTED);
   doc.text('mm', lx + 4, Math.max(Y(0) + 1, lastLabelY + MIN_GAP));
+
+  // The measures along the wall, under the picture: each where it is in the picture.
+  if (dims) {
+    const X = (along: number) => ix + ((spec.sign * (along - spec.length / 2) - f.left) / (f.right - f.left)) * imgW;
+    dims.rows.forEach((row, k) => drawDimRow(doc, row, X, iy + imgH + 2.6 + (k + 1) * DIM_ROW - 1.2, ix + imgW + 2.5));
+  }
+}
+
+/**
+ * One line of measures: a tick where each stretch begins and ends, and its
+ * length over the line — what stands there in bold, the wall between in
+ * plain. A stretch too short on paper for its number goes without one.
+ */
+function drawDimRow(doc: JsPdf, row: DimRow, X: (along: number) => number, y: number, captionX: number) {
+  const edges = row.segments.flatMap((s) => [X(s.from), X(s.to)]);
+  if (!edges.length) return;
+  doc.setDrawColor(...INK);
+  doc.setLineWidth(0.2);
+  doc.line(Math.min(...edges), y, Math.max(...edges), y);
+  const ticks = [...new Set(edges.map((x) => Math.round(x * 100) / 100))];
+  for (const x of ticks) doc.line(x - 0.75, y + 0.75, x + 0.75, y - 0.75);
+  for (const s of row.segments) {
+    const a = Math.min(X(s.from), X(s.to));
+    const b = Math.max(X(s.from), X(s.to));
+    const text = num(Math.round(s.to - s.from));
+    font(doc, 6, s.solid || row.kind === 'wall' ? 'bold' : 'normal', s.solid || row.kind === 'wall' ? INK : MUTED);
+    if (doc.getTextWidth(text) + 1.6 > b - a) continue;
+    doc.text(text, (a + b) / 2, y - 0.9, { align: 'center' });
+  }
+  font(doc, 5.5, 'normal', MUTED);
+  doc.text(DIM_CAPTION[row.kind], captionX, y);
 }

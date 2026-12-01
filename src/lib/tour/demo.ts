@@ -53,10 +53,17 @@ function withRoom(): Project {
   };
 }
 
+/** The demo's one group: the Iconic Table with the mannequins that stand at it. The tour shows them move as one. */
+export const TOUR_GROUP = 'tour-group';
+const TOGETHER = ['Iconic Table', 'Long Torso Female', 'Long Torso Male'];
+
 function withLayout(): Project {
   const plan = withRoom();
   const proposal = proposeLayout(plan, { style: 'volume', aisle: 900, wallRacks: true });
-  return { ...plan, inventory: proposal.inventory };
+  return {
+    ...plan,
+    inventory: proposal.inventory.map((it) => (TOGETHER.includes(it.name) ? { ...it, groupId: TOUR_GROUP } : it)),
+  };
 }
 
 /** The shop's own floor and walls: nothing else changes, the same fixtures stand on it. */

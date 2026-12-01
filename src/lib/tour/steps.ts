@@ -20,6 +20,8 @@ export interface TourStep {
   spin?: boolean;
   /** What is lit up can be used meanwhile (the 3D view: turn it, zoom in). */
   hands?: boolean;
+  /** The demo's group (the Iconic Table and its mannequins) is selected. */
+  group?: boolean;
 }
 
 /** Whether a step lights up the plan or the 3D view alone: its card then keeps out of the way, beside it. */
@@ -71,6 +73,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     scene: 'layout',
     view: '2d',
+    targets: ['stage', 'group'],
+    hands: true,
+    group: true,
+    title: 'What belongs together, stays together',
+    text: 'Shift-click several fixtures and group them. From then on one click takes them all, and they move, turn and copy as one, in the plan and in 3D. Here: the Iconic Table and its mannequins. Drag one of them.',
+  },
+  {
+    scene: 'layout',
+    view: '2d',
     targets: ['layout-check'],
     title: 'It checks as you work',
     text: 'Narrow aisles, blocked doors and fixtures in each other’s way are marked on the plan the moment they happen, against the minimum aisle you set.',
@@ -98,15 +109,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
     view: '2d',
     targets: ['parts'],
     title: 'The parts list writes itself',
-    text: 'Every unit with its item number, weight, hanging capacity and shelf metres, counted again whenever the layout changes. Prices come from a price list you keep yourselves, and stay out of what partners see.',
+    text: 'Every unit with its item number, weight, hanging capacity and shelf metres, counted again whenever the layout changes. Prices from your own price list stay out of what partners see. One click makes the order for the supplier.',
   },
   {
     scene: 'finished',
     view: '2d',
     targets: ['pdf'],
-    image: { src: '/tour/pdf.jpg', alt: 'Pages of the PDF: the cover, a 3D view, the plan to scale and a wall elevation' },
+    image: { src: '/tour/pdf.jpg', alt: 'Pages of the PDF: the cover, a 3D view, the plan to scale and wall elevations with their measures' },
     title: 'A presentation in one click',
-    text: 'An A3 PDF: 3D views from four sides, the plan to scale, an elevation of every wall with its heights, the electrical plan and the parts list.',
+    text: 'An A3 PDF: 3D views from four sides, the plan to scale, an elevation of every wall with its heights and the measures along it, the electrical plan and the parts list.',
   },
   {
     scene: 'finished',

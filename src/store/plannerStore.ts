@@ -61,7 +61,7 @@ import { electricalType } from '@/lib/electricalTypes';
 import { clampToWall, electricalAnchor, reanchorElectrical, wallAnchorAt } from '@/geometry/electrical';
 import { findAsset } from '@/lib/assetCatalog';
 import { RACK_CATEGORY, itemMount, rackSize } from '@/lib/racks';
-import { alignPositions, distributePositions, isGroupable, rotatePositions, type AlignMode } from '@/lib/group';
+import { alignPositions, distributePositions, groupIdOf, groupOf, isGroupable, regrouper, rotatePositions, tidyGroups, withGroups, type AlignMode } from '@/lib/group';
 import { batchedLocalStorage } from '@/lib/autosaveStorage';
 import { outset } from '@/lib/wallTrace';
 import { TRAY_3X3, TRAY_3X5, accessoryHosts, accessoryOptions, freeShelf, roomFor } from '@/lib/accessories';
@@ -219,9 +219,17 @@ interface PlannerState {
 
   // tool actions
   setTool: (t: Tool) => void;
-  setSelection: (sel: Selection | null) => void;
-  /** Shift-click: add to or take out of the selection. */
+  /**
+   * Selects one thing — and, when it is grouped, its whole group with it.
+   * `alone`: just this one, to see or change what is its own.
+   */
+  setSelection: (sel: Selection | null, opts?: { alone?: boolean }) => void;
+  /** Shift-click: add to or take out of the selection (a group goes in or out whole). */
   toggleSelected: (sel: Selection) => void;
+  /** Makes one group of everything selected: from then on it is selected, moved, turned and copied as one. */
+  groupSelected: () => void;
+  /** Takes the selected groups apart again; everything stays where it is. */
+  ungroupSelected: () => void;
   /** Box select; `add` keeps what was already selected. */
   selectMany: (sels: Selection[], add?: boolean) => void;
   /** Move everything selected by (dx, dy) mm. */
@@ -640,6 +648,22 @@ export const usePlannerStore = create<PlannerState>()(
             `${members.length - free.length} locked ${members.length - free.length === 1 ? 'object stays' : 'objects stay'} in place.`,
           );
         }
+        return free;
+      };
+
+      /**
+       * The members a move or a turn may take along. A group goes as one or
+       * not at all: with a locked member, all of it stays where it is.
+       */
+      const movableTogether = (s: Draft<PlannerState>, members: Selection[]) => {
+        const held = new Set<string>();
+        for (const m of members) {
+          const g = isLocked(s.project, m) ? groupIdOf(s.project, m) : undefined;
+          if (g) held.add(g);
+        }
+        if (held.size === 0) return movable(s, members);
+        const free = members.filter((m) => !isLocked(s.project, m) && !held.has(groupIdOf(s.project, m) ?? ''));
+        s.notice = sameNotice(s.notice, 'A group with a locked object in it stays in place as a whole. Unlock the object, or ungroup.');
         return free;
       };
 
@@ -1165,18 +1189,23 @@ export const usePlannerStore = create<PlannerState>()(
             s.notice = null;
           }),
 
-        setSelection: (sel) =>
+        setSelection: (sel, opts) =>
           set((s) => {
             s.selection = sel;
-            s.multi = [];
+            // One of a group brings the group.
+            const group = sel && !opts?.alone && isGroupable(sel) ? groupOf(s.project, sel) : [];
+            s.multi = group.length > 1 ? group : [];
             s.highlightedWall = null;
           }),
 
         toggleSelected: (sel) =>
           set((s) => {
-            const current = selectedMembers(s).filter(isGroupable);
+            const unit = groupOf(s.project, sel);
+            const current = withGroups(s.project, selectedMembers(s).filter(isGroupable));
             const has = current.some((m) => sameSel(m, sel));
-            const next = has ? current.filter((m) => !sameSel(m, sel)) : [...current, sel];
+            const next = has
+              ? current.filter((m) => !unit.some((u) => sameSel(u, m)))
+              : [...current, ...unit.filter((u) => !current.some((m) => sameSel(m, u)))];
             s.multi = next.length > 1 ? next : [];
             s.selection = has ? (next.at(-1) ?? null) : sel;
             s.highlightedWall = null;
@@ -1185,16 +1214,57 @@ export const usePlannerStore = create<PlannerState>()(
         selectMany: (sels, add = false) =>
           set((s) => {
             const base = add ? selectedMembers(s).filter(isGroupable) : [];
-            const next = [...base, ...sels.filter((x) => !base.some((m) => sameSel(m, x)))];
+            const next = withGroups(s.project, [...base, ...sels.filter((x) => !base.some((m) => sameSel(m, x)))]);
             s.multi = next.length > 1 ? next : [];
             s.selection = next.at(-1) ?? null;
             s.highlightedWall = null;
           }),
 
+        groupSelected: () =>
+          set((s) => {
+            const members = withGroups(s.project, selectedMembers(s).filter(isGroupable));
+            if (members.length < 2 || s.readOnly) return;
+            record(s);
+            const id = newId('grp');
+            for (const m of members) {
+              const o =
+                m.kind === 'pillar'
+                  ? s.project.pillars.find((x) => x.id === m.id)
+                  : m.kind === 'inventory'
+                    ? s.project.inventory.find((x) => x.id === m.id)
+                    : s.project.annotations?.find((x) => x.id === m.id);
+              if (o) o.groupId = id;
+            }
+            s.multi = members;
+            s.notice = info(`Grouped ${members.length}: they are now selected, moved, turned and copied as one. Ctrl+Shift+G takes the group apart.`);
+            touch(s.project);
+          }),
+
+        ungroupSelected: () =>
+          set((s) => {
+            const members = withGroups(s.project, selectedMembers(s).filter(isGroupable));
+            const grouped = members.filter((m) => groupOf(s.project, m).length > 1);
+            if (grouped.length === 0 || s.readOnly) return;
+            record(s);
+            for (const m of grouped) {
+              const o =
+                m.kind === 'pillar'
+                  ? s.project.pillars.find((x) => x.id === m.id)
+                  : m.kind === 'inventory'
+                    ? s.project.inventory.find((x) => x.id === m.id)
+                    : s.project.annotations?.find((x) => x.id === m.id);
+              if (o) delete o.groupId;
+            }
+            // Still selected together, now as loose objects.
+            s.multi = members.length > 1 ? members : [];
+            s.notice = info('Ungrouped: each one moves on its own again.');
+            touch(s.project);
+          }),
+
         translateSelected: (dx, dy) =>
           set((s) => {
             if (dx === 0 && dy === 0) return;
-            const members = movable(s, selectedMembers(s));
+            const members = movableTogether(s, withGroups(s.project, selectedMembers(s)));
             if (members.length === 0) return;
             record(s);
             for (const m of members) {
@@ -1218,7 +1288,7 @@ export const usePlannerStore = create<PlannerState>()(
             const members = selectedMembers(s);
             if (members.length < 2) return;
             record(s);
-            const free = new Set(movable(s, members).map((m) => m.id));
+            const free = new Set(movableTogether(s, members).map((m) => m.id));
             const next = alignPositions(get().project, members, mode);
             applyPositions(s, new Map([...next].filter(([id]) => free.has(id))));
             touch(s.project);
@@ -1229,7 +1299,7 @@ export const usePlannerStore = create<PlannerState>()(
             const members = selectedMembers(s);
             if (members.length < 3) return;
             record(s);
-            const free = new Set(movable(s, members).map((m) => m.id));
+            const free = new Set(movableTogether(s, members).map((m) => m.id));
             const next = distributePositions(get().project, members, axis);
             applyPositions(s, new Map([...next].filter(([id]) => free.has(id))));
             touch(s.project);
@@ -1896,9 +1966,10 @@ export const usePlannerStore = create<PlannerState>()(
           set((s) => {
             const sel = s.selection;
             if (!sel) return;
-            const all = selectedMembers(s);
+            // One of a group turns the group: it stays one piece.
+            const all = withGroups(s.project, selectedMembers(s));
             if (all.length > 1) {
-              const members = movable(s, all);
+              const members = movableTogether(s, all);
               if (members.length === 0) return;
               record(s);
               const next = rotatePositions(get().project, members, delta);
@@ -1980,6 +2051,8 @@ export const usePlannerStore = create<PlannerState>()(
             s.project.inventory.push(...placed.inventory);
             s.project.pillars.push(...pillars);
             if (placed.notes.length) (s.project.annotations ??= []).push(...placed.notes);
+            // A group whose pillars were left out may be down to one.
+            tidyGroups(s.project);
             const pasted: Selection[] = [
               ...placed.inventory.map((x) => ({ kind: 'inventory' as const, id: x.id })),
               ...pillars.map((x) => ({ kind: 'pillar' as const, id: x.id })),
@@ -2005,12 +2078,15 @@ export const usePlannerStore = create<PlannerState>()(
               record(s);
               const copies: Selection[] = [];
               const shift = (p: Point): Point => ({ x: (p.x + offset) as Mm, y: (p.y + offset) as Mm });
+              // The copies of a group are a group of their own.
+              const regroup = regrouper(() => newId('grp'));
+              const grouped = (o: { groupId?: string }) => (o.groupId ? { groupId: regroup(o.groupId) } : {});
               for (const m of members) {
                 if (m.kind === 'pillar') {
                   const o = s.project.pillars.find((x) => x.id === m.id);
                   if (!o || s.project.layoutLocked) continue;
                   const id = newId('pil');
-                  s.project.pillars.push({ ...o, id, position: shift(o.position), size: { ...o.size } });
+                  s.project.pillars.push({ ...o, id, position: shift(o.position), size: { ...o.size }, ...grouped(o) });
                   copies.push({ kind: 'pillar', id });
                 } else if (m.kind === 'inventory') {
                   const o = s.project.inventory.find((x) => x.id === m.id);
@@ -2024,6 +2100,7 @@ export const usePlannerStore = create<PlannerState>()(
                     ...(o.modules ? { modules: [...o.modules] } : {}),
                     ...(o.accessories ? { accessories: copyAccessories(o.accessories) } : {}),
                     locked: undefined,
+                    ...grouped(o),
                   });
                   copies.push({ kind: 'inventory', id });
                 } else if (m.kind === 'note') {
@@ -2035,10 +2112,13 @@ export const usePlannerStore = create<PlannerState>()(
                     id,
                     position: shift(o.position),
                     ...(o.target ? { target: shift(o.target) } : {}),
+                    ...grouped(o),
                   });
                   copies.push({ kind: 'note', id });
                 }
               }
+              // A copy whose group-mates were left behind (locked pillars) is on its own.
+              tidyGroups(s.project);
               s.multi = copies.length > 1 ? copies : [];
               s.selection = copies.at(-1) ?? null;
               touch(s.project);
@@ -2054,6 +2134,7 @@ export const usePlannerStore = create<PlannerState>()(
                 id,
                 position: { x: (orig.position.x + offset) as Mm, y: (orig.position.y + offset) as Mm },
                 size: { ...orig.size },
+                groupId: undefined,
               });
               s.selection = { kind: 'pillar', id };
             } else if (sel.kind === 'inventory') {
@@ -2069,6 +2150,7 @@ export const usePlannerStore = create<PlannerState>()(
                 ...(orig.modules ? { modules: [...orig.modules] } : {}),
                 ...(orig.accessories ? { accessories: copyAccessories(orig.accessories) } : {}),
                 locked: undefined,
+                groupId: undefined,
               });
               s.selection = { kind: 'inventory', id };
             } else {
@@ -2093,6 +2175,7 @@ export const usePlannerStore = create<PlannerState>()(
               s.project.pillars = s.project.pillars.filter((x) => !pillars.has(x.id));
               s.project.inventory = s.project.inventory.filter((x) => !items.has(x.id));
               if (s.project.annotations) s.project.annotations = s.project.annotations.filter((x) => !notes.has(x.id));
+              tidyGroups(s.project);
               const kept = members.filter((m) => !free.includes(m));
               s.multi = kept.length > 1 ? kept : [];
               s.selection = kept.at(-1) ?? null;
@@ -2130,6 +2213,7 @@ export const usePlannerStore = create<PlannerState>()(
             } else {
               return;
             }
+            tidyGroups(s.project);
             s.selection = null;
             touch(s.project);
           });

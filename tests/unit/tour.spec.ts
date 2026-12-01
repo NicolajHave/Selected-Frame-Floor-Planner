@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { TOUR_SCENES, tourScene } from '@/lib/tour/demo';
+import { TOUR_GROUP, TOUR_SCENES, tourScene } from '@/lib/tour/demo';
 import { TOUR_STEPS, lightsTheStage } from '@/lib/tour/steps';
 import { layoutIssues } from '@/lib/layout';
 import { wallColorName } from '@/lib/finishes';
@@ -20,6 +20,9 @@ test('the demo shop: a room, then the planner\'s own layout for it, then its flo
   for (const expected of ['Iconic Table', 'Volume Table', 'Floor Rack 1400', 'Long Torso Female', 'Long Torso Male', 'Corona Light Logo']) expect(names).toContain(expected);
   expect(laid.inventory.some((i) => i.modules?.length)).toBe(true);
   expect(layoutIssues(laid, 900)).toEqual([]);
+  // The Iconic Table and its two mannequins are one group, for the tour to show.
+  expect(laid.inventory.filter((i) => i.groupId === TOUR_GROUP).map((i) => i.name).sort()).toEqual(['Iconic Table', 'Long Torso Female', 'Long Torso Male']);
+  expect(laid.inventory.filter((i) => i.groupId && i.groupId !== TOUR_GROUP)).toEqual([]);
 
   // The finished shop is the same shop: the same fixtures, on its own floor.
   const done = tourScene('finished');
@@ -33,6 +36,7 @@ test('the demo shop: a room, then the planner\'s own layout for it, then its flo
 
 test('the tour\'s steps hold together', () => {
   expect(TOUR_STEPS.length).toBeGreaterThan(10);
+  expect(TOUR_STEPS.filter((s) => s.group)).toHaveLength(1);
   expect(new Set(TOUR_STEPS.map((s) => s.title)).size).toBe(TOUR_STEPS.length);
   // The shop is built up as the tour goes: never a step back to an earlier moment.
   const moments = TOUR_STEPS.map((s) => TOUR_SCENES.indexOf(s.scene));
@@ -46,6 +50,8 @@ test('the tour\'s steps hold together', () => {
     // Only the 3D view turns, and only what is lit can be handed over.
     if (step.spin) expect(step.view).toBe('3d');
     if (step.hands) expect(step.targets?.length).toBeGreaterThan(0);
+    // The group is only there once the shop is laid out.
+    if (step.group) expect(TOUR_SCENES.indexOf(step.scene)).toBeGreaterThanOrEqual(TOUR_SCENES.indexOf('layout'));
   }
   expect(lightsTheStage({ ...TOUR_STEPS[0]!, targets: ['stage'] })).toBe(true);
   expect(lightsTheStage({ ...TOUR_STEPS[0]!, targets: ['stage', 'finishes'] })).toBe(false);
