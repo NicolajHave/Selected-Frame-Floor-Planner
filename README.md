@@ -176,6 +176,18 @@ URL. No environment variables are needed.
    accessories, which the quote prices part by part, from the system
    price list, marked †); a shared view-only link never shows them, and
    the PDF includes them only when you tick **Prices in the parts list**.
+   **Order for the supplier…** makes an order from the parts list as it
+   stands: one per supplier (the price list says who delivers what), as
+   an A4 sheet (PDF) to send and a spreadsheet (CSV) to work on. Each
+   line has the item number, SKU, size, weight and quantity, and the
+   prices when **With prices** is ticked. You fill in who it goes to, a
+   reference, where and when the goods are wanted, a contact and a note;
+   that is remembered for the plan in this browser and is not part of
+   the plan, so filling in an order never counts as a change to an
+   approved plan. The order says how the plan stands — approved (by
+   whom, when, which version), changed since, or not approved — and
+   names what is on the plan but not in the catalogue, which it leaves
+   out. A view-only link has no order.
 12. **PDF** (top bar) exports an A3 presentation: cover, what the concept
    asks of the site plus your notes for this draft, the shop in 3D from
    four sides and as an isometric (the walls tagged W1, W2 … as on the
@@ -183,7 +195,12 @@ URL. No environment variables are needed.
    block), an elevation of every wall — the wall alone as the backdrop
    with what stands at it in firm line and the rest of the shop faintly
    in front — with a height ladder (wall top, fixture tops, logo
-   bottom/top, door heads), then the parts list and layout check. For a cloud plan the cover
+   bottom/top, door heads) and, under the picture, the measures along
+   the wall in mm: doors and windows, the fixtures that stand against
+   it with the gaps between them, and the whole wall. These are taken
+   along the wall's inside face, between its neighbours' inside faces
+   (what a tape between the finished walls shows), in whole millimetres
+   that add up to the wall. Then the parts list and layout check. For a cloud plan the cover
    carries the shop's **live 3D link** with a QR code: a view-only link
    (the same one on every export) that opens the latest version straight
    in 3D, so a partner or sales rep can walk around the shop while
@@ -275,10 +292,14 @@ metrics for other tools.
   derived metrics (wall lengths, corner angles, area) and a timestamp.
 - **Parts list** (`*-parts-list.csv`) — semicolon-separated with decimal
   commas, for Excel with Danish regional settings.
+- **Order** (`*-order-<supplier>.pdf` / `.csv`) — the order for one
+  supplier: its head, then a line per catalogue item (`src/lib/order.ts`,
+  `src/lib/pdf/orderPdf.ts`).
 - **PDF** (`*-plan.pdf`) — A3 landscape: cover (live 3D link + QR for
   cloud plans), concept and notes, 3D views, isometric, the plan at the
   largest standard scale that fits (a calibrated underlay is drawn
-  faintly), wall elevations with heights, parts list, layout check.
+  faintly), wall elevations with heights and the measures along each
+  wall (`src/lib/elevationDims.ts`), parts list, layout check.
 
 Projects carry `schemaVersion`; `src/lib/schema.ts` validates and
 upgrades older files.

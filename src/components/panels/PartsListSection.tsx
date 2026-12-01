@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { usePlannerStore } from '@/store/plannerStore';
 import { buildPartsList, partsListToCsv } from '@/lib/partsList';
 import { downloadText } from '@/lib/io';
@@ -8,6 +8,7 @@ import { activePriceList, eur, usePriceList } from '@/lib/prices';
 import { polygonArea } from '@/geometry/polygon';
 import { Section } from '../ui/Section';
 import { Button } from '../ui/Button';
+import { OrderDialog } from './OrderDialog';
 
 function kg(n: number): string {
   return `${n.toLocaleString('da-DK', { maximumFractionDigits: 1 })} kg`;
@@ -25,6 +26,8 @@ export function PartsListSection() {
   // Prices are internal: a shared view-only link doesn't show them.
   const showPrices = usePlannerStore((s) => !s.shared);
   const areaM2 = room?.closed ? polygonArea(room.corners.map((c) => c.point)) / 1e6 : 0;
+
+  const [ordering, setOrdering] = useState(false);
 
   const exportCsv = () => {
     const base = (projectName || 'plan').trim().replace(/\s+/g, '-').toLowerCase();
@@ -112,8 +115,15 @@ export function PartsListSection() {
           <Button variant="subtle" onClick={exportCsv} className="justify-center">
             Export parts list (CSV)
           </Button>
+          {/* An order carries prices, and is for those who plan: not on a view-only link. */}
+          {showPrices && (
+            <Button variant="subtle" onClick={() => setOrdering(true)} className="justify-center" title="An order sheet for the supplier, from this parts list">
+              Order for the supplier…
+            </Button>
+          )}
         </>
       )}
+      {ordering && <OrderDialog onClose={() => setOrdering(false)} />}
     </Section>
   );
 }

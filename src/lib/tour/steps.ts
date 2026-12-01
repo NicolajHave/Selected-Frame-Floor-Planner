@@ -109,15 +109,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
     view: '2d',
     targets: ['parts'],
     title: 'The parts list writes itself',
-    text: 'Every unit with its item number, weight, hanging capacity and shelf metres, counted again whenever the layout changes. Prices come from a price list you keep yourselves, and stay out of what partners see.',
+    text: 'Every unit with its item number, weight, hanging capacity and shelf metres, counted again whenever the layout changes. Prices from your own price list stay out of what partners see. One click makes the order for the supplier.',
   },
   {
     scene: 'finished',
     view: '2d',
     targets: ['pdf'],
-    image: { src: '/tour/pdf.jpg', alt: 'Pages of the PDF: the cover, a 3D view, the plan to scale and a wall elevation' },
+    image: { src: '/tour/pdf.jpg', alt: 'Pages of the PDF: the cover, a 3D view, the plan to scale and wall elevations with their measures' },
     title: 'A presentation in one click',
-    text: 'An A3 PDF: 3D views from four sides, the plan to scale, an elevation of every wall with its heights, the electrical plan and the parts list.',
+    text: 'An A3 PDF: 3D views from four sides, the plan to scale, an elevation of every wall with its heights and the measures along it, the electrical plan and the parts list.',
   },
   {
     scene: 'finished',
