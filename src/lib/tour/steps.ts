@@ -22,6 +22,8 @@ export interface TourStep {
   hands?: boolean;
   /** The demo's group (the Iconic Table and its mannequins) is selected. */
   group?: boolean;
+  /** One fixture of this name is selected, so its distances to what is around it show. */
+  fixture?: string;
 }
 
 /** Whether a step lights up the plan or the 3D view alone: its card then keeps out of the way, beside it. */
@@ -47,7 +49,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     view: '2d',
     targets: ['tools', 'lock'],
     title: 'Draw the room to the millimetre',
-    text: 'Walls by exact length, corners by exact angle. Doors, windows, pillars, interior walls and open sides. When the room is right, lock it: the fixtures still move, the walls do not.',
+    text: 'Walls by exact length, corners by exact angle. Doors, windows, square or round pillars, interior walls and open sides. When the room is right, lock it: the fixtures still move, the walls do not.',
   },
   {
     scene: 'room',
@@ -55,6 +57,14 @@ export const TOUR_STEPS: readonly TourStep[] = [
     targets: ['library'],
     title: 'The whole Frame catalogue, at true size',
     text: 'Wall units, racks, tables, podiums, logos and mannequins, with their real measures and item numbers. Click one, then place it: wall units snap to the wall and stand side by side as one rack.',
+  },
+  {
+    scene: 'room',
+    view: '2d',
+    targets: ['rack-builder'],
+    image: { src: '/tour/rack.jpg', alt: 'The wall rack builder: four wall units side by side in 3D, one of them picked, with the tools to move it, change it, turn its mirror and hang a front hang' },
+    title: 'Wall racks, unit by unit',
+    text: 'Put wall units side by side and see the rack in 3D. Click a unit in the drawing to move it, swap it, turn its mirror to the other side or hang a front hang on its bar. It goes on the wall as one piece.',
   },
   {
     scene: 'room',
@@ -78,6 +88,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
     group: true,
     title: 'What belongs together, stays together',
     text: 'Shift-click several fixtures and group them. From then on one click takes them all, and they move, turn and copy as one, in the plan and in 3D. Here: the Iconic Table and its mannequins. Drag one of them.',
+  },
+  {
+    scene: 'layout',
+    view: '2d',
+    targets: ['stage'],
+    hands: true,
+    fixture: 'Floor Rack 1400',
+    title: 'To the millimetre, without measuring',
+    text: 'Select a fixture and its distances to walls and neighbours are there. Click a number and type the one you want. Racks turn to lie along a wall, and a row keeps its spacing: the third falls in with the first two.',
   },
   {
     scene: 'layout',
