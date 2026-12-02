@@ -49,7 +49,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
     view: '2d',
     targets: ['tools', 'lock'],
     title: 'Draw the room to the millimetre',
-    text: 'Walls by exact length, corners by exact angle. Doors, windows, square or round pillars, interior walls and open sides. When the room is right, lock it: the fixtures still move, the walls do not.',
+    text: 'Walls by exact length, straight or curved, corners by exact angle. Doors, windows, square or round pillars, interior walls and open sides. When the room is right, lock it: the fixtures still move, the walls do not.',
+  },
+  {
+    scene: 'room',
+    view: '2d',
+    targets: ['zone'],
+    image: { src: '/tour/zones.jpg', alt: 'A shop in 3D: its back two steps up, a corner two steps down, a walkway marked on the floor, a zone laid in tiles and a curved open front' },
+    title: 'Steps, floors and walkways',
+    text: 'Drag out a zone where the floor is different: some steps up or down, another kind of floor, a walkway. It is built in 3D with the fixtures at its level, and the layout check keeps steps and walkways clear.',
   },
   {
     scene: 'room',

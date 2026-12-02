@@ -171,7 +171,17 @@ export function TopBar({ getViewportSize, user, authReady }: Props) {
   ];
   type Tool = (typeof tools)[number];
   const toolButton = (t: Tool) => (
-    <Button key={t.id} variant="ghost" className={tight} active={t.active} disabled={t.disabled} title={t.title} onClick={t.run}>
+    <Button
+      key={t.id}
+      variant="ghost"
+      className={tight}
+      active={t.active}
+      disabled={t.disabled}
+      title={t.title}
+      onClick={t.run}
+      // The guided tour lights up the floor zone tool by this.
+      data-tour={t.id === 'add-zone' ? 'zone' : undefined}
+    >
       {t.label}
     </Button>
   );
