@@ -343,8 +343,11 @@ URL. No environment variables are needed.
     is saved, and the plan in this browser is as it was afterwards. The
     steps are in `src/lib/tour/steps.ts`, the demo shop in
     `src/lib/tour/demo.ts`; the pictures of the link, the approval and
-    the PDF (`public/tour`) are screenshots of that same shop, and the
-    one of the wall rack builder a screenshot of the builder itself.
+    the PDF (`public/tour`) are screenshots of that same shop, the one
+    of the wall rack builder a screenshot of the builder itself, and
+    the one of the floor zones a shop made for the picture (a raised
+    back, a lowered corner, a walkway, a zone in tiles and a curved
+    open front).
 14. **Cloud drive** (signed in): **Plan underlay → From cloud drive…**
     is a shared place for store drawings (PDF, DWG, DXF, PNG/JPG/WebP,
     up to 50 MB each). Upload a drawing once, tagged with its shop, and
