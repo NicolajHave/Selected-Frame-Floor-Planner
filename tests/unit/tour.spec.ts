@@ -5,6 +5,8 @@ import { TOUR_GROUP, TOUR_SCENES, tourScene } from '@/lib/tour/demo';
 import { TOUR_STEPS, lightsTheStage } from '@/lib/tour/steps';
 import { layoutIssues } from '@/lib/layout';
 import { wallColorName } from '@/lib/finishes';
+import { roomArea, wallCurve } from '@/geometry/curve';
+import { floorHeightAt, zoneFloor, zoneLevel, zoneStairs } from '@/lib/zones';
 
 test('the demo shop: a room, then the planner\'s own layout for it, then its floor and walls', () => {
   expect(tourScene('empty').room).toBeNull();
@@ -12,6 +14,14 @@ test('the demo shop: a room, then the planner\'s own layout for it, then its flo
   expect(room.room!.closed).toBe(true);
   expect(room.room!.openings.map((o) => o.kind)).toEqual(['opening', 'window']);
   expect(room.inventory).toEqual([]);
+  // One wall is a curve — the right one, which has no door or window in it — bowed out of the room a little.
+  expect(room.room!.corners.map((_, i) => wallCurve(room.room!, i))).toEqual([0, 450, 0, 0]);
+  expect(roomArea(room.room!)).toBeGreaterThan(11000 * 7500);
+  // And one part of the floor is a platform: two steps up, in a floor of its own, its steps on the two sides into the shop.
+  expect(room.zones).toHaveLength(1);
+  const platform = room.zones![0]!;
+  expect([zoneLevel(platform), zoneFloor(platform, room.room).own, zoneFloor(platform, room.room).label]).toEqual([340, true, 'Terrazzo · Light']);
+  expect(zoneStairs(platform, room.room)).toEqual(['bottom', 'left']);
 
   // The layout is the proposal the planner makes for that room: a full shop, with nothing for the layout check to mark.
   const laid = tourScene('layout');
@@ -20,6 +30,11 @@ test('the demo shop: a room, then the planner\'s own layout for it, then its flo
   for (const expected of ['Iconic Table', 'Volume Table', 'Floor Rack 1400', 'Long Torso Female', 'Long Torso Male', 'Corona Light Logo']) expect(names).toContain(expected);
   expect(laid.inventory.some((i) => i.modules?.length)).toBe(true);
   expect(layoutIssues(laid, 900)).toEqual([]);
+  // The proposal has stood a wall rack and floor racks on the platform, and no rack against the curved wall.
+  const up = laid.inventory.filter((i) => floorHeightAt(laid.zones, laid.room, i.position) > 0);
+  expect(up.some((i) => i.modules?.length)).toBe(true);
+  expect(up.filter((i) => /Floor Rack/.test(i.name)).length).toBeGreaterThanOrEqual(2);
+  expect(laid.inventory.filter((i) => i.modules?.length && i.position.x > 10000)).toEqual([]);
   // The Iconic Table and its two mannequins are one group, for the tour to show.
   expect(laid.inventory.filter((i) => i.groupId === TOUR_GROUP).map((i) => i.name).sort()).toEqual(['Iconic Table', 'Long Torso Female', 'Long Torso Male']);
   expect(laid.inventory.filter((i) => i.groupId && i.groupId !== TOUR_GROUP)).toEqual([]);
@@ -27,6 +42,7 @@ test('the demo shop: a room, then the planner\'s own layout for it, then its flo
   // The finished shop is the same shop: the same fixtures, on its own floor.
   const done = tourScene('finished');
   expect(done.inventory).toBe(laid.inventory);
+  expect(done.zones).toBe(laid.zones);
   expect(done.room!.finish).toEqual({ floor: { kind: 'herringbone', tone: 'natural-oak' }, wall: '#D9DFD5' });
   expect(wallColorName(done.room!.finish!.wall!)).toBe('NCS S 1005-G30Y');
   expect(laid.room!.finish).toBeUndefined();

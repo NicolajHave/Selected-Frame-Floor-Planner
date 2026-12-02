@@ -1,5 +1,6 @@
 import type { Project } from '@/model/project';
-import type { Mm } from '@/model/units';
+import type { FloorZone } from '@/model/objects';
+import type { Mm, Radians } from '@/model/units';
 import { proposeLayout } from '@/lib/autoLayout';
 import { CURRENT_SCHEMA } from '@/lib/schema';
 import { FRAME_WALL_COLOR } from '@/lib/finishes';
@@ -14,9 +15,31 @@ export type TourScene = 'empty' | 'room' | 'layout' | 'finished';
 
 export const TOUR_SCENES: readonly TourScene[] = ['empty', 'room', 'layout', 'finished'];
 
-/** The room: 11 × 7.5 m, the entrance in the middle of the front, a window in the left wall. */
+/**
+ * The room: 11 × 7.5 m, the entrance in the middle of the front, a window in
+ * the left wall, and the right wall bowed out a little.
+ */
 const WIDTH = 11000;
 const DEPTH = 7500;
+/** How far the right wall's middle bows out of the room, mm. */
+const BOW = 450;
+
+/**
+ * A raised platform in the back right corner: two steps up, in a floor of
+ * its own. It reaches past the bowed wall, as one would drag it out; what
+ * is in the shop is what counts. The proposal stands a wall rack and floor
+ * racks on it.
+ */
+const PLATFORM_LEFT = WIDTH / 2;
+const PLATFORM_FRONT = 2900;
+const PLATFORM: FloorZone = {
+  id: 'tour-platform',
+  position: { x: ((PLATFORM_LEFT + WIDTH + BOW) / 2) as Mm, y: (PLATFORM_FRONT / 2) as Mm },
+  size: { width: (WIDTH + BOW - PLATFORM_LEFT) as Mm, depth: PLATFORM_FRONT as Mm },
+  rotation: 0 as Radians,
+  steps: 2,
+  floor: { kind: 'terrazzo', tone: 'light' },
+};
 
 function emptyPlan(): Project {
   return {
@@ -49,7 +72,10 @@ function withRoom(): Project {
         { id: 'tour-entrance', kind: 'opening', wallStartCornerId: 'tour-c3', offset: (WIDTH / 2) as Mm, width: 2400 as Mm, height: 2400 as Mm, sillHeight: 0 as Mm, hinge: 'start', swing: 'in' },
         { id: 'tour-window', kind: 'window', wallStartCornerId: 'tour-c4', offset: 2600 as Mm, width: 1800 as Mm, height: 2200 as Mm, sillHeight: 900 as Mm, hinge: 'start', swing: 'in' },
       ],
+      // The right wall (it has no door or window in it) is a curve.
+      walls: { 'tour-c2': { curve: BOW as Mm } },
     },
+    zones: [PLATFORM],
   };
 }
 

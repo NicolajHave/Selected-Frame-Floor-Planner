@@ -342,7 +342,10 @@ URL. No environment variables are needed.
     be tried there and then. Nothing of the demo
     is saved, and the plan in this browser is as it was afterwards. The
     steps are in `src/lib/tour/steps.ts`, the demo shop in
-    `src/lib/tour/demo.ts`; the pictures of the link, the approval and
+    `src/lib/tour/demo.ts` — a room of 11 × 7.5 m whose right wall bows
+    out a little, with a platform two steps up in the back corner in a
+    floor of its own, laid out by the planner's own proposal; the
+    pictures of the link, the approval and
     the PDF (`public/tour`) are screenshots of that same shop, the one
     of the wall rack builder a screenshot of the builder itself, and
     the one of the floor zones a shop made for the picture (a raised
