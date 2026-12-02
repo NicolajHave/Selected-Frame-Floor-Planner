@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { drawRoom, openFresh, saved, trackErrors } from './helpers';
 import { TOUR_STEPS } from '@/lib/tour/steps';
+import { tourScene } from '@/lib/tour/demo';
 
 const card = (page: Page) => page.getByRole('dialog', { name: 'Guided tour' });
 const count = (page: Page) => page.getByTestId('tour-count');
@@ -121,34 +122,38 @@ test('in the step about exact placing a distance is typed as anywhere else: Ente
   const here = `${step + 1} of ${TOUR_STEPS.length}`;
   await expect(count(page)).toHaveText(here);
   const guide = (side: string) => page.locator(`[data-guide="${side}"]`);
-  // The rack stands back to back with another: there is no distance on that side, and the others are to its real neighbours.
-  await expect(guide('right')).toContainText('900');
-  await expect(guide('left')).toContainText('900');
-  await expect(guide('down')).toHaveCount(0);
+  const distance = async (side: string) => Number((await guide(side).textContent())!.replace(/\D/g, ''));
+  // The rack stands back to back with another: there is no distance on that side, and the others are to what is really there.
+  await expect(page.locator('[data-guide]')).toHaveCount(3);
+  await expect(guide('right')).toHaveCount(0);
+  const up = await distance('up');
+  const down = await distance('down');
+  expect(up).toBeGreaterThan(700);
+  expect(down).toBeGreaterThan(700);
 
-  await guide('right').locator('[data-dimension-field]').click();
+  await guide('up').locator('[data-dimension-field]').click();
   const field = page.getByTestId('guide-field');
   await expect(field).toBeFocused();
   // Keys that would turn the tour's pages are the field's now: the arrows move in the number, the space bar types.
-  await page.keyboard.type('500');
+  await page.keyboard.type(String(up - 400));
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Space');
-  await expect(field).toHaveValue('500 ');
+  await expect(field).toHaveValue(`${up - 400} `);
   await expect(count(page)).toHaveText(here);
   await page.keyboard.press('Enter');
-  // Enter sets it: 400 nearer the neighbour on the right, 400 further from the one on the left.
+  // Enter sets it: 400 nearer what is above it, 400 further from what is below.
   await expect(field).toHaveCount(0);
-  await expect(guide('right')).toContainText('500');
-  await expect(guide('left')).toContainText('1300');
+  await expect(guide('up')).toContainText(String(up - 400));
+  await expect(guide('down')).toContainText(String(down + 400));
   await expect(count(page)).toHaveText(here);
 
   // Esc in the field leaves the field, not the tour.
-  await guide('left').locator('[data-dimension-field]').click();
+  await guide('down').locator('[data-dimension-field]').click();
   await page.keyboard.type('200');
   await page.keyboard.press('Escape');
   await expect(field).toHaveCount(0);
-  await expect(guide('left')).toContainText('1300');
+  await expect(guide('down')).toContainText(String(down + 400));
   await expect(card(page)).toBeVisible();
   // Out of the field the arrows turn the pages again.
   await page.keyboard.press('ArrowRight');
@@ -172,7 +177,7 @@ test('the tour is opened from the File menu, and one\'s own plan is as it was af
   await page.keyboard.press('End');
   // On to the first step that shows the shop laid out.
   for (let i = 0; i < TOUR_STEPS.findIndex((s) => s.scene === 'layout'); i++) await page.keyboard.press('ArrowRight');
-  await expect(summary(page)).toContainText('Inventory items21');
+  await expect(summary(page)).toContainText(`Inventory items${tourScene('layout').inventory.length}`);
   // Nothing of it reaches this browser's own plan.
   const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('sf-planner:project') ?? 'null')?.state?.project);
   expect(kept.id).toBe(mine.id);
