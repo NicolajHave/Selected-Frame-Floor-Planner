@@ -31,49 +31,11 @@ export function FinishPickers({
   /** Said after the wall colour's name. */
   wallNote?: string;
 }) {
-  const floor = resolveFloor(finish?.floor);
-  const kind = floor.type.kind;
-  const tones = useMemo(
-    () => floor.type.tones.map((t) => ({ id: t.id, name: `${floor.type.name}: ${t.name}`, color: t.color, image: floorSwatch(kind, t.color) || undefined })),
-    [floor.type, kind],
-  );
-  const turned = !!finish?.floor?.turned;
   const wall = isColor(finish?.wall) ? finish!.wall! : DEFAULT_WALL_COLOR;
   const listed = WALL_COLORS.find((c) => c.color.toLowerCase() === wall.toLowerCase());
-
   return (
     <>
-      <div className="flex flex-col gap-2" data-testid="floor-finish">
-        <Segmented
-          label="Floor"
-          value={kind}
-          options={FLOOR_TYPES.map((t) => ({ value: t.kind, label: t.name }))}
-          onChange={(k: FloorKind) => onFloor(k === 'plain' ? null : { kind: k })}
-        />
-        <Swatches
-          label={`${floor.type.name} colour`}
-          swatches={tones}
-          value={floor.tone?.id ?? null}
-          onPick={(id) => onFloor({ kind, tone: id, turned })}
-          own={{
-            color: floor.color.toLowerCase(),
-            active: !floor.tone,
-            onPick: (color) => onFloor({ kind, tone: color, turned }),
-            onStart,
-            onEnd,
-          }}
-        />
-        <p className="text-[11px] text-ink-500">
-          {floor.label} — {floor.type.note.toLowerCase()}.
-        </p>
-        {floor.type.directional && (
-          <label className="flex items-center gap-2 text-[12px] text-ink-900">
-            <input type="checkbox" checked={turned} onChange={(e) => onFloor({ kind, tone: finish?.floor?.tone, turned: e.target.checked })} />
-            <span>Lay it the other way</span>
-          </label>
-        )}
-      </div>
-
+      <FloorPicker floor={finish?.floor} onFloor={onFloor} onStart={onStart} onEnd={onEnd} />
       <div className="flex flex-col gap-2" data-testid="wall-finish">
         <span className="text-[10px] uppercase tracking-widest2 text-ink-500">Walls</span>
         <Swatches
@@ -88,5 +50,62 @@ export function FinishPickers({
         </p>
       </div>
     </>
+  );
+}
+
+/**
+ * A floor to pick: its kind, then one of that kind's colours (or a colour
+ * of one's own), and for a floor with a direction, which way it is laid.
+ */
+export function FloorPicker({
+  floor: chosen,
+  onFloor,
+  onStart,
+  onEnd,
+}: {
+  floor: FloorFinish | undefined;
+  /** null: the plain neutral floor. */
+  onFloor: (floor: FloorFinish | null) => void;
+  onStart?: () => void;
+  onEnd?: () => void;
+}) {
+  const floor = resolveFloor(chosen);
+  const kind = floor.type.kind;
+  const tones = useMemo(
+    () => floor.type.tones.map((t) => ({ id: t.id, name: `${floor.type.name}: ${t.name}`, color: t.color, image: floorSwatch(kind, t.color) || undefined })),
+    [floor.type, kind],
+  );
+  const turned = !!chosen?.turned;
+  return (
+    <div className="flex flex-col gap-2" data-testid="floor-finish">
+      <Segmented
+        label="Floor"
+        value={kind}
+        options={FLOOR_TYPES.map((t) => ({ value: t.kind, label: t.name }))}
+        onChange={(k: FloorKind) => onFloor(k === 'plain' ? null : { kind: k })}
+      />
+      <Swatches
+        label={`${floor.type.name} colour`}
+        swatches={tones}
+        value={floor.tone?.id ?? null}
+        onPick={(id) => onFloor({ kind, tone: id, turned })}
+        own={{
+          color: floor.color.toLowerCase(),
+          active: !floor.tone,
+          onPick: (color) => onFloor({ kind, tone: color, turned }),
+          onStart,
+          onEnd,
+        }}
+      />
+      <p className="text-[11px] text-ink-500">
+        {floor.label} — {floor.type.note.toLowerCase()}.
+      </p>
+      {floor.type.directional && (
+        <label className="flex items-center gap-2 text-[12px] text-ink-900">
+          <input type="checkbox" checked={turned} onChange={(e) => onFloor({ kind, tone: chosen?.tone, turned: e.target.checked })} />
+          <span>Lay it the other way</span>
+        </label>
+      )}
+    </div>
   );
 }

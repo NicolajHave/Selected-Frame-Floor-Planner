@@ -15,6 +15,8 @@ import { CalibrationMarks, Underlay } from './Underlay';
 import { OpeningPreview, Openings } from './Openings';
 import { ElectricalMarks, PlanNotes } from './Electrical';
 import { GuideField, GuideMarks, IssueMarks } from './LayoutMarks';
+import { ZoneFrame, ZoneTags, Zones } from './Zones';
+import { zonesOf, type ZoneHandle } from '@/lib/zones';
 import { SnapMarks } from './SnapMarks';
 import { planPointer } from './pointer';
 import { planHit } from '@/lib/planHit';
@@ -99,6 +101,20 @@ export function Canvas() {
   const [measureStraight, setMeasureStraight] = useState(false);
   const issues = useLayoutIssues();
 
+  // A floor zone's corners land on the room's corners, as the room is drawn: that is where its floor ends.
+  const zones = zonesOf(project);
+  const zoneTargets = useMemo(() => project.room?.corners.map((c) => c.point) ?? [], [project.room]);
+  /** Where a zone's corner or side goes for a pointer at `world`: onto a corner of the room that is near, else onto the grid (Alt: neither). */
+  const zonePoint = useCallback(
+    (world: Point, free: boolean): Point => {
+      if (free) return world;
+      const corner = measurePoint(world, zoneTargets, 10 / view.zoom, null, false);
+      if (corner !== world) return corner;
+      return view.snapToGrid ? snapPoint(world, view.gridSize) : world;
+    },
+    [zoneTargets, view.zoom, view.snapToGrid, view.gridSize],
+  );
+
   // Distances around the selected object (live while it is dragged).
   const guides = useMemo(() => {
     if (tool !== 'select' || !selection || grouped) return [];
@@ -177,7 +193,10 @@ export function Canvas() {
     | { type: 'wall'; cornerId: string; grab: Point; nx: number; ny: number; startX: number; startY: number; started: boolean }
     | { type: 'pillar'; id: string; offset: Point }
     | { type: 'inventory'; id: string; offset: Point }
-    | { type: 'rotate'; kind: 'pillar' | 'inventory'; id: string; cx: number; cy: number }
+    | { type: 'rotate'; kind: 'pillar' | 'inventory' | 'zone'; id: string; cx: number; cy: number }
+    /** A floor zone pressed, and moved once the pointer has: a click only selects it. */
+    | { type: 'zone'; id: string; offset: Point; startX: number; startY: number; started: boolean }
+    | { type: 'zone-handle'; id: string; handle: ZoneHandle }
     | { type: 'underlay'; offset: Point }
     | { type: 'opening'; id: string; grab: number }
     | { type: 'opening-end'; id: string; end: 'start' | 'end' }
@@ -187,8 +206,8 @@ export function Canvas() {
     /** Several selected objects dragged together; `last` is the previous pointer position. */
     | { type: 'group'; last: Point }
     | { type: 'marquee'; start: Point }
-    /** Dragging out a rectangular room from `start`. */
-    | { type: 'rect'; start: Point }
+    /** Dragging out a rectangular room from `start` — or, with `zone`, a floor zone. */
+    | { type: 'rect'; start: Point; zone?: boolean }
     /** Pressed on something locked: a drag only explains why it doesn't move. */
     | { type: 'locked'; sel: Selection; startX: number; startY: number };
   const drag = useRef<DragKind | null>(null);
@@ -230,6 +249,13 @@ export function Canvas() {
       if (tool === 'draw-rect') {
         const start = view.snapToGrid ? snapPoint(world, view.gridSize) : world;
         drag.current = { type: 'rect', start };
+        setRectDraft({ a: start, b: start });
+        (e.currentTarget as Element).setPointerCapture(e.pointerId);
+        return;
+      }
+      if (tool === 'add-zone') {
+        const start = zonePoint(world, e.altKey);
+        drag.current = { type: 'rect', start, zone: true };
         setRectDraft({ a: start, b: start });
         (e.currentTarget as Element).setPointerCapture(e.pointerId);
         return;
@@ -283,7 +309,7 @@ export function Canvas() {
         (e.currentTarget as Element).setPointerCapture(e.pointerId);
       }
     },
-    [tool, view, measureTargetsList, addCorner, addPillarAt, addInventoryAt, addOpeningAt, addElectricalAt, addNoteAt, addCalibrationPoint, setSelection, getRect],
+    [tool, view, measureTargetsList, zonePoint, addCorner, addPillarAt, addInventoryAt, addOpeningAt, addElectricalAt, addNoteAt, addCalibrationPoint, setSelection, getRect],
   );
 
   const onPointerMove = useCallback(
@@ -305,7 +331,40 @@ export function Canvas() {
         return;
       }
       if (d.type === 'rect') {
-        setRectDraft({ a: d.start, b: view.snapToGrid ? snapPoint(world, view.gridSize) : world });
+        setRectDraft({ a: d.start, b: d.zone ? zonePoint(world, e.altKey) : view.snapToGrid ? snapPoint(world, view.gridSize) : world });
+        return;
+      }
+      if (d.type === 'zone') {
+        // The button was let go somewhere the plan did not see: nothing is being dragged.
+        if (e.buttons === 0) {
+          drag.current = null;
+          return;
+        }
+        if (!d.started) {
+          // A click selects the zone; only a real drag moves it.
+          if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
+          d.started = true;
+          beginGesture();
+          (e.currentTarget as Element).setPointerCapture(e.pointerId);
+        }
+        const z = usePlannerStore.getState().project.zones?.find((x) => x.id === d.id);
+        if (!z) return;
+        let x = world.x - d.offset.x;
+        let y = world.y - d.offset.y;
+        // A zone that lies square on the plan keeps its corner on the grid.
+        if (view.snapToGrid && !e.altKey && Math.abs(Math.sin(z.rotation * 2)) < 1e-6) {
+          const quarter = Math.abs(Math.sin(z.rotation)) > 0.5;
+          const hw = (quarter ? z.size.depth : z.size.width) / 2;
+          const hd = (quarter ? z.size.width : z.size.depth) / 2;
+          const corner = snapPoint({ x: (x - hw) as Mm, y: (y - hd) as Mm }, view.gridSize);
+          x = corner.x + hw;
+          y = corner.y + hd;
+        }
+        usePlannerStore.getState().updateZone(d.id, { position: { x: x as Mm, y: y as Mm } });
+        return;
+      }
+      if (d.type === 'zone-handle') {
+        usePlannerStore.getState().resizeZone(d.id, d.handle, zonePoint(world, e.altKey));
         return;
       }
       if (d.type === 'pan') {
@@ -364,10 +423,11 @@ export function Canvas() {
         if (!e.altKey) angle = Math.round(angle / ROTATE_STEP) * ROTATE_STEP;
         const rotation = angle as Radians;
         if (d.kind === 'pillar') updatePillar(d.id, { rotation });
+        else if (d.kind === 'zone') usePlannerStore.getState().updateZone(d.id, { rotation });
         else updateInventory(d.id, { rotation });
       }
     },
-    [view, tool, measureStraight, setPan, moveCorner, updatePillar, updateInventory, moveInventory, moveOpening, resizeOpening, moveElectrical, updateNote, updateUnderlay, translateSelected, getRect],
+    [view, tool, measureStraight, zonePoint, beginGesture, setPan, moveCorner, updatePillar, updateInventory, moveInventory, moveOpening, resizeOpening, moveElectrical, updateNote, updateUnderlay, translateSelected, getRect],
   );
 
   const onPointerUp = useCallback(
@@ -379,7 +439,9 @@ export function Canvas() {
       if (d?.type === 'pan' && d.right && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) openContextMenu(e);
       if (d?.type === 'rect') {
         const rect = getRect();
-        if (rect) usePlannerStore.getState().addRectRoom(d.start, eventToWorld(view, rect, e.clientX, e.clientY));
+        const end = rect ? eventToWorld(view, rect, e.clientX, e.clientY) : null;
+        if (end && d.zone) usePlannerStore.getState().addZone(d.start, zonePoint(end, e.altKey));
+        else if (end) usePlannerStore.getState().addRectRoom(d.start, end);
         setRectDraft(null);
       }
       if (wasEditing) endGesture();
@@ -401,7 +463,7 @@ export function Canvas() {
         (e.currentTarget as Element).releasePointerCapture(e.pointerId);
       }
     },
-    [endGesture, getRect, view, selectMany],
+    [endGesture, getRect, view, selectMany, zonePoint],
   );
 
   // Wheel zoom anchored at the cursor
@@ -479,6 +541,7 @@ export function Canvas() {
     switch (tool) {
       case 'draw-room':     return 'cursor-crosshair';
       case 'draw-rect':     return 'cursor-crosshair';
+      case 'add-zone':      return 'cursor-crosshair';
       case 'calibrate':     return 'cursor-crosshair';
       case 'add-pillar':    return 'cursor-copy';
       case 'add-inventory': return 'cursor-copy';
@@ -499,6 +562,7 @@ export function Canvas() {
       tool === 'add-opening' ||
       tool === 'add-inventory' ||
       tool === 'add-pillar' ||
+      tool === 'add-zone' ||
       tool === 'add-electrical' ||
       tool === 'add-note'
     )
@@ -704,8 +768,43 @@ export function Canvas() {
     (svgRef.current as Element).setPointerCapture(e.pointerId);
   };
 
+  /** A press on a floor zone (its floor or its tag): selects it; a drag from there moves it. */
+  const onPointerDownZone = (id: string, e: React.PointerEvent<SVGElement>) => {
+    if (tool !== 'select') return;
+    e.stopPropagation();
+    const rect = getRect();
+    const z = zones.find((x) => x.id === id);
+    if (!rect || !z) return;
+    const world = eventToWorld(view, rect, e.clientX, e.clientY);
+    if (e.shiftKey) {
+      startMarquee(world, e.pointerId);
+      return;
+    }
+    setSelection({ kind: 'zone', id });
+    if (e.button !== 0) return;
+    if (pressLocked({ kind: 'zone', id }, e)) return;
+    // No pointer capture yet: only a real drag moves the zone.
+    drag.current = {
+      type: 'zone',
+      id,
+      offset: { x: (world.x - z.position.x) as Mm, y: (world.y - z.position.y) as Mm },
+      startX: e.clientX,
+      startY: e.clientY,
+      started: false,
+    };
+  };
+
+  const onPointerDownZoneHandle = (id: string, handle: ZoneHandle, e: React.PointerEvent<SVGElement>) => {
+    if (tool !== 'select') return;
+    e.stopPropagation();
+    if (pressLocked({ kind: 'zone', id }, e)) return;
+    beginGesture();
+    drag.current = { type: 'zone-handle', id, handle };
+    (svgRef.current as Element).setPointerCapture(e.pointerId);
+  };
+
   const onRotateHandleDown = (
-    kind: 'pillar' | 'inventory',
+    kind: 'pillar' | 'inventory' | 'zone',
     id: string,
     e: React.PointerEvent<SVGElement>,
   ) => {
@@ -714,7 +813,9 @@ export function Canvas() {
     const obj =
       kind === 'pillar'
         ? project.pillars.find((x) => x.id === id)
-        : project.inventory.find((x) => x.id === id);
+        : kind === 'zone'
+          ? zones.find((x) => x.id === id)
+          : project.inventory.find((x) => x.id === id);
     if (!obj) return;
     beginGesture();
     drag.current = { type: 'rotate', kind, id, cx: obj.position.x, cy: obj.position.y };
@@ -803,6 +904,17 @@ export function Canvas() {
 
   const previewStroke = pxStroke(view, 1.5);
 
+  const zoneShapes = zones.length > 0 && (
+    <Zones
+      zones={zones}
+      room={room}
+      view={view}
+      locked={!!project.layoutLocked || readOnlyPlan}
+      onPointerDown={onPointerDownZone}
+    />
+  );
+  const selectedZone = selection?.kind === 'zone' ? zones.find((z) => z.id === selection.id) : undefined;
+
   return (
     <svg
       ref={svgRef}
@@ -841,8 +953,12 @@ export function Canvas() {
             onPointerDownEdge={onPointerDownEdge}
             onDoubleClickEdge={onDoubleClickEdge}
             onPointerDownRoom={onPointerDownRoom}
-          />
+          >
+            {zoneShapes}
+          </Room>
         )}
+        {/* With no room to lie in yet, the zones are drawn all the same. */}
+        {!room && zoneShapes}
 
         {room && room.openings.length > 0 && (
           <Openings
@@ -882,6 +998,16 @@ export function Canvas() {
             onRotateHandleDown={(e) => onRotateHandleDown('inventory', it.id, e)}
           />
         ))}
+
+        {zones.length > 0 && (
+          <ZoneTags
+            zones={zones}
+            room={room}
+            view={view}
+            selectedId={selection?.kind === 'zone' ? selection.id : null}
+            onPointerDown={onPointerDownZone}
+          />
+        )}
 
         {rectDraft && <RectDraft a={rectDraft.a} b={rectDraft.b} view={view} />}
 
@@ -979,6 +1105,16 @@ export function Canvas() {
             strokeWidth={pxStroke(view, 1)}
             strokeDasharray={`${pxStroke(view, 4)} ${pxStroke(view, 3)}`}
             pointerEvents="none"
+          />
+        )}
+
+        {selectedZone && tool === 'select' && (
+          <ZoneFrame
+            zone={selectedZone}
+            view={view}
+            locked={!!project.layoutLocked || readOnlyPlan}
+            onHandleDown={onPointerDownZoneHandle}
+            onRotateHandleDown={(id, e) => onRotateHandleDown('zone', id, e)}
           />
         )}
 

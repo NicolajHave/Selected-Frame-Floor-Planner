@@ -36,6 +36,8 @@ interface Props {
   onDoubleClickEdge?: (afterCornerId: string, e: React.MouseEvent<SVGElement>) => void;
   onPointerDownCorner: (cornerId: string, e: React.PointerEvent<SVGElement>) => void;
   onPointerDownRoom: (e: React.PointerEvent<SVGElement>) => void;
+  /** What lies on the floor under the walls (the floor zones): drawn over the room's fill, under its walls and corners. */
+  children?: React.ReactNode;
 }
 
 export function Room({
@@ -51,6 +53,7 @@ export function Room({
   onDoubleClickEdge,
   onPointerDownCorner,
   onPointerDownRoom,
+  children,
 }: Props) {
   const { corners, closed } = room;
   if (corners.length === 0) return null;
@@ -114,6 +117,8 @@ export function Room({
           style={{ cursor: 'default' }}
         />
       )}
+
+      {children}
 
       {/* Walls */}
       {edges.map((e) => (

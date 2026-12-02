@@ -11,6 +11,7 @@ import { Walls } from './Walls';
 import { Pillars } from './Pillars';
 import { InventoryMeshes } from './InventoryMeshes';
 import { ElectricalMeshes } from './ElectricalMeshes';
+import { ZoneMeshes } from './Zones';
 
 /** The shop itself: room, pillars, fixtures and electrical points. Shared by the editor and the PDF renders. */
 export function SceneContents({ project, onReady }: { project: Project; onReady?: () => void }) {
@@ -22,16 +23,17 @@ export function SceneContents({ project, onReady }: { project: Project; onReady?
       <Lights />
       {room && room.closed && (
         <>
-          <Floor room={room} />
+          <Floor room={room} zones={project.zones} />
           <Walls room={room} />
         </>
       )}
+      {project.zones && project.zones.length > 0 && <ZoneMeshes zones={project.zones} room={room} />}
       <Pillars pillars={project.pillars} wallColor={stage?.frontLight ? DEFAULT_WALL_COLOR : roomWallColor(room)} />
       {project.electrical && project.electrical.length > 0 && (
         <ElectricalMeshes room={room} points={project.electrical} />
       )}
       <Suspense fallback={null}>
-        <InventoryMeshes items={project.inventory} />
+        <InventoryMeshes items={project.inventory} zones={project.zones} room={room} />
         {onReady && <Ready onReady={onReady} />}
       </Suspense>
     </>

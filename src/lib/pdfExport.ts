@@ -24,6 +24,7 @@ import { elevationShots, overviewShots, wallLabels, type ElevationSpec, type Vie
 import { wallDims } from './elevationDims';
 import { INK, MARGIN, MUTED, PAGE_H, PAGE_W, SAGE, fit, font, num, today } from './pdf/style';
 import { resolveSrc } from './assets';
+import { zoneFloor, zoneInRoom, zoneOutline, zoneStepLines, zoneSteps, zoneTagAnchor, zoneTagText, zonesOf } from './zones';
 import {
   VIEW_BOX,
   drawApprovedStamp,
@@ -289,6 +290,7 @@ function drawPlanPage(
   if (room?.closed) {
     const inner = innerOutline(room);
     if (inner) polygon(doc, inner.map(P), FLOOR, null);
+    drawZones(doc, project, P, GState);
     drawWalls(doc, room, P);
     drawOpenings(doc, room, P, scale);
     drawWallDimensions(doc, room, P, scale);
@@ -334,6 +336,7 @@ function drawPlanPage(
     doc.setLineWidth(0.6);
     doc.line(...corners[0]!, ...corners[1]!);
   }
+  drawZoneTags(doc, project, P);
   if (electrical) {
     drawElectricalPoints(doc, project, electrical, P);
   } else {
@@ -464,6 +467,78 @@ function polygon(
     doc.setLineWidth(lineWidth);
   }
   doc.lines(deltas, x0, y0, [1, 1], fill && stroke ? 'FD' : fill ? 'F' : 'S', true);
+}
+
+const WALKWAY: [number, number, number] = [154, 123, 63];
+
+const hexRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) || 0) as [number, number, number];
+
+/**
+ * The floor zones, on the floor and under the walls and fixtures: a tint
+ * of a zone's own floor, lighter where the floor is higher and darker where
+ * it is lower, a walkway hatched, a line for every step. Only what is in
+ * the shop.
+ */
+function drawZones(doc: JsPdf, project: Project, P: (p: Point) => readonly [number, number], GState: GStateCtor) {
+  const room = project.room;
+  for (const z of zonesOf(project)) {
+    const visible = zoneInRoom(zoneOutline(z), room);
+    if (visible.length < 3) continue;
+    const pts = visible.map(P);
+    const steps = zoneSteps(z);
+    const floor = zoneFloor(z, room);
+    const tint: [number, number, number] = floor.own ? hexRgb(floor.color) : steps < 0 ? [22, 24, 26] : !steps && z.walkway ? WALKWAY : [255, 255, 255];
+    const opacity = floor.own ? 0.4 : steps > 0 ? 0.7 : steps < 0 ? 0.1 : z.walkway ? 0.12 : 0.4;
+
+    doc.saveGraphicsState();
+    doc.setGState(new GState({ opacity }));
+    polygon(doc, pts, tint, null);
+    doc.restoreGraphicsState();
+
+    // Inside it, cut off at its edge: the hatching of a walkway, the fronts of the steps.
+    doc.saveGraphicsState();
+    doc.lines(pts.slice(1).map(([x, y], i) => [x - pts[i]![0], y - pts[i]![1]]), pts[0]![0], pts[0]![1], [1, 1], null, true);
+    doc.clip();
+    doc.discardPath();
+    if (z.walkway) {
+      const xs = pts.map((q) => q[0]);
+      const ys = pts.map((q) => q[1]);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      doc.setDrawColor(...WALKWAY);
+      doc.setLineWidth(0.12);
+      for (let x = x0 - (y1 - y0); x < x1; x += 2.2) doc.line(x, y1, x + (y1 - y0), y0);
+    }
+    doc.setDrawColor(70, 74, 66);
+    doc.setLineWidth(0.15);
+    for (const [a, b] of zoneStepLines(z, room)) doc.line(...P(a), ...P(b));
+    doc.restoreGraphicsState();
+
+    // Its edge: solid where the floor steps up or down, dashed where it only changes.
+    if (!steps) doc.setLineDashPattern([1.4, 0.9], 0);
+    polygon(doc, pts, null, !steps && z.walkway ? WALKWAY : [70, 74, 66], steps ? 0.3 : 0.2);
+    doc.setLineDashPattern([], 0);
+  }
+}
+
+/** What each zone is, in a small tag on it, over the fixtures. */
+function drawZoneTags(doc: JsPdf, project: Project, P: (p: Point) => readonly [number, number]) {
+  for (const z of zonesOf(project)) {
+    if (zoneInRoom(zoneOutline(z), project.room).length < 3) continue;
+    // The standard PDF fonts have no minus sign of their own.
+    const text = zoneTagText(z).replace(/−/g, '-');
+    const anchor = zoneTagAnchor(z, project.room);
+    const [ax, ay] = P(anchor.at);
+    // At an edge: just outside it.
+    const x = ax + (anchor.out?.x ?? 0) * 3;
+    const y = ay + (anchor.out?.y ?? 0) * 3;
+    font(doc, 6.5, 'normal', INK);
+    const w = doc.getTextWidth(text) + 3.6;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(...(z.walkway ? WALKWAY : MUTED));
+    doc.setLineWidth(0.15);
+    doc.roundedRect(x - w / 2, y - 1.9, w, 3.8, 1.9, 1.9, 'FD');
+    doc.text(text, x, y, { align: 'center', baseline: 'middle' });
+  }
 }
 
 function badge(doc: JsPdf, x: number, y: number, label: string) {

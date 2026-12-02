@@ -11,6 +11,8 @@ const LABEL: Record<LayoutIssue['kind'], string> = {
   wall: 'Wall',
   door: 'Door',
   aisle: 'Aisle',
+  level: 'Level',
+  walkway: 'Walkway',
 };
 
 /** Overview of layout problems, with the aisle rule and a plan toggle. */

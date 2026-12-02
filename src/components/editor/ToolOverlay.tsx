@@ -52,6 +52,9 @@ export function ToolOverlay() {
     hint = calibration?.a
       ? 'Now click the other end of that distance.'
       : 'Set scale: click one end of a distance you know on the plan — a wall, a door or a dimension line. Esc cancels.';
+  } else if (tool === 'add-zone') {
+    hint =
+      'Floor zone: drag out the part of the floor that is different — up or down some steps, another floor, a walkway. It may reach past the walls: only what is in the shop counts. Esc cancels.';
   } else if (tool === 'draw-rect') {
     hint =
       room && room.corners.length > 0

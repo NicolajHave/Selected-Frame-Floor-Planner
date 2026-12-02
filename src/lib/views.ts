@@ -3,6 +3,7 @@ import type { Point } from '@/model/geometry';
 import { rectCorners } from '@/geometry/transform';
 import { wallFrame } from '@/geometry/openings';
 import { findAsset } from './assetCatalog';
+import { floorHeightAt, zoneLevel, zoneOutline } from './zones';
 import { itemMount } from './racks';
 import { tallestWall, wallHeightOf, wallStyle } from '@/geometry/wallStyle';
 
@@ -72,7 +73,8 @@ function extent(project: Project) {
   const ys = pts.map((p) => p.y);
   const tallest = Math.max(
     project.room ? tallestWall(project.room) : 0,
-    ...project.inventory.map((i) => (findAsset(i.assetRef)?.mountHeight ?? 0) + i.size.height),
+    // What stands on a raised floor zone reaches that much higher.
+    ...project.inventory.map((i) => (findAsset(i.assetRef)?.mountHeight ?? 0) + i.size.height + floorHeightAt(project.zones, project.room, i.position)),
     ...project.pillars.map((p) => p.size.height),
   );
   return {
@@ -315,8 +317,14 @@ export function wallHeights(project: Project, i: number): number[] {
   };
   for (const it of project.inventory) {
     const asset = findAsset(it.assetRef);
-    const bottom = asset?.mountHeight ?? 0;
-    consider(rectCorners(it.position, it.size, it.rotation), bottom, bottom + it.size.height, bottom > 0);
+    // On a raised or lowered floor zone it stands (or hangs) that much higher or lower.
+    const lift = floorHeightAt(project.zones, room, it.position);
+    const bottom = (asset?.mountHeight ?? 0) + lift;
+    consider(rectCorners(it.position, it.size, it.rotation), bottom, bottom + it.size.height, (asset?.mountHeight ?? 0) > 0);
+  }
+  // A raised floor at the wall: its level.
+  for (const z of project.zones ?? []) {
+    if (zoneLevel(z) > 0) consider(zoneOutline(z), 0, zoneLevel(z), false);
   }
   for (const p of project.pillars) consider(rectCorners(p.position, p.size, p.rotation), 0, p.size.height, false);
   for (const e of project.electrical ?? []) {

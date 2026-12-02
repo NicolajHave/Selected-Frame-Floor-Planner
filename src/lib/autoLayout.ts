@@ -12,6 +12,7 @@ import { findAsset } from './assetCatalog';
 import { RACK_CATEGORY, rackSize, rackSlots } from './racks';
 import { RACK_SIGN } from './accessories';
 import { doorZones, innerOutline, layoutIssues } from './layout';
+import { zoneKeepOut } from './zones';
 import { newId } from './id';
 
 /**
@@ -462,7 +463,8 @@ export function proposeLayout(project: Project, opts: AutoLayoutOptions): AutoLa
   const aisle = Math.max(600, opts.aisle);
   const brand = opts.style === 'brand';
   const faces = edges(inner);
-  const zones = doorZones(room).map((z) => z.zone);
+  // Kept clear: in front of the doors, the walkways, and the steps and edges of raised and lowered floor zones.
+  const zones = [...doorZones(room).map((z) => z.zone), ...(project.zones ?? []).flatMap((z) => zoneKeepOut(z, room))];
   const pillars = project.pillars.map((p) => rectCorners(p.position, p.size, p.rotation));
   const placed: Placed[] = [];
   /** Carpets: the other fixtures stay off them. */

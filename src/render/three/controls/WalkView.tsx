@@ -26,6 +26,8 @@ interface Props {
   /** Called a few times a second with where the visitor is (for the map). */
   onPose: (p: WalkPose) => void;
   onExit: () => void;
+  /** How high the floor is where one stands, mm from the shop's floor (floor zones). */
+  floorAt?: (p: { x: number; y: number }) => number;
 }
 
 /**
@@ -33,7 +35,7 @@ interface Props {
  * the arrow keys to walk (←/→ turn, Shift walks faster), the wheel steps
  * forward and back, Esc leaves. Walls and fixtures can't be walked through.
  */
-export function WalkView({ room, obstacles, start, onPose, onExit }: Props) {
+export function WalkView({ room, obstacles, start, onPose, onExit, floorAt }: Props) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const gl = useThree((s) => s.gl);
   const pose = useRef({ ...start, pitch: -0.05 });
@@ -151,7 +153,8 @@ export function WalkView({ room, obstacles, start, onPose, onExit }: Props) {
       step((forward / norm) * speed, (right / norm) * speed);
     }
 
-    const eye = EYE_HEIGHT_MM * MM;
+    // On a raised or lowered floor zone, the eye is that much higher or lower.
+    const eye = (EYE_HEIGHT_MM + (floorAt?.(p) ?? 0)) * MM;
     camera.position.set(p.x * MM, eye, p.y * MM);
     const c = Math.cos(p.pitch);
     camera.lookAt(p.x * MM + Math.cos(p.yaw) * c, eye + Math.sin(p.pitch), p.y * MM + Math.sin(p.yaw) * c);

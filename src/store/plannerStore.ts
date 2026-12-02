@@ -14,6 +14,7 @@ import type {
   RoomFinish,
   Pillar,
   InventoryItem,
+  FloorZone,
   Accessory,
   Opening,
   OpeningKind,
@@ -68,6 +69,7 @@ import { batchedLocalStorage } from '@/lib/autosaveStorage';
 import { outset } from '@/lib/wallTrace';
 import { FRONT_HANG, TRAY_3X3, TRAY_3X5, accessoryFits, accessoryHosts, freeShelf, frontHangAt, hangBars, roomFor } from '@/lib/accessories';
 import { LAYOUT_LOCKED_MESSAGE, isLayoutKind, isLocked, itemLockedMessage } from '@/lib/locks';
+import { MIN_ZONE, resizedZone, type ZoneHandle } from '@/lib/zones';
 import type { CloudProject, CloudRole, SaveResult, SharedProject } from '@/lib/cloud/api';
 
 export type Tool =
@@ -76,6 +78,8 @@ export type Tool =
   /** Drag out a rectangular room. */
   | 'draw-rect'
   | 'add-pillar'
+  /** Drag out a floor zone: a raised or lowered floor, another floor, a walkway. */
+  | 'add-zone'
   /** Click where an interior wall starts, then where it ends. */
   | 'add-partition'
   | 'add-inventory'
@@ -332,6 +336,11 @@ interface PlannerState {
   setWallColor: (color: string | null) => void;
 
   // object actions
+  /** A floor zone from `a` to `b` on the plan; a click without a real drag puts one of a usual size there. */
+  addZone: (a: Point, b: Point) => void;
+  updateZone: (id: string, patch: Partial<Omit<FloorZone, 'id'>>) => void;
+  /** One of a zone's sides or corners dragged to `p`: the other sides stay where they are. */
+  resizeZone: (id: string, handle: ZoneHandle, p: Point) => void;
   addPillarAt: (p: Point) => void;
   addInventoryAt: (p: Point, opts?: PlaceOptions) => void;
   updatePillar: (id: string, patch: Partial<Pillar>) => void;
@@ -577,7 +586,8 @@ function pruneSelection(s: Draft<PlannerState>): void {
     (sel.kind === 'opening' && !!project.room?.openings.some((o) => o.id === sel.id)) ||
     (sel.kind === 'wall' && !!project.room?.corners.some((c) => c.id === sel.id)) ||
     (sel.kind === 'electrical' && !!project.electrical?.some((e) => e.id === sel.id)) ||
-    (sel.kind === 'note' && !!project.annotations?.some((n) => n.id === sel.id));
+    (sel.kind === 'note' && !!project.annotations?.some((n) => n.id === sel.id)) ||
+    (sel.kind === 'zone' && !!project.zones?.some((z) => z.id === sel.id));
   if (!exists) s.selection = null;
 }
 
@@ -721,7 +731,7 @@ export const usePlannerStore = create<PlannerState>()(
 
         setTool: (t) =>
           set((s) => {
-            if ((t === 'draw-room' || t === 'draw-rect' || t === 'add-pillar' || t === 'add-partition' || t === 'add-opening') && layoutBlocked(s)) return;
+            if ((t === 'draw-room' || t === 'draw-rect' || t === 'add-pillar' || t === 'add-zone' || t === 'add-partition' || t === 'add-opening') && layoutBlocked(s)) return;
             s.tool = t;
             // Tool change clears any in-progress selection that no longer applies.
             if (t !== 'select') s.selection = null;
@@ -1826,6 +1836,62 @@ export const usePlannerStore = create<PlannerState>()(
             touch(s.project);
           }),
 
+        addZone: (a, b) =>
+          set((s) => {
+            if (layoutBlocked(s)) return;
+            let x0 = Math.min(a.x, b.x);
+            let x1 = Math.max(a.x, b.x);
+            let y0 = Math.min(a.y, b.y);
+            let y1 = Math.max(a.y, b.y);
+            // A click without a real drag: a zone of a usual size, there.
+            if (x1 - x0 < MIN_ZONE || y1 - y0 < MIN_ZONE) {
+              const c = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+              x0 = c.x - 1000;
+              x1 = c.x + 1000;
+              y0 = c.y - 1000;
+              y1 = c.y + 1000;
+            }
+            record(s);
+            const id = newId('zone');
+            (s.project.zones ??= []).push({
+              id,
+              position: { x: ((x0 + x1) / 2) as Mm, y: ((y0 + y1) / 2) as Mm },
+              size: { width: mm(x1 - x0), depth: mm(y1 - y0) },
+              rotation: rad(0),
+            });
+            s.selection = { kind: 'zone', id };
+            s.multi = [];
+            s.tool = 'select';
+            touch(s.project);
+          }),
+
+        updateZone: (id, patch) =>
+          set((s) => {
+            const z = s.project.zones?.find((x) => x.id === id);
+            if (!z || layoutBlocked(s)) return;
+            record(s);
+            for (const [key, value] of Object.entries(patch) as [keyof typeof patch, unknown][]) {
+              // Undefined takes a setting away: the zone is then as the shop's floor in that respect.
+              if (value === undefined) delete z[key];
+              else (z as Record<string, unknown>)[key] = value;
+            }
+            if (patch.size) z.size = { width: mm(Math.max(MIN_ZONE, patch.size.width)), depth: mm(Math.max(MIN_ZONE, patch.size.depth)) };
+            if (patch.position) z.position = { ...patch.position };
+            if (patch.rotation !== undefined) z.rotation = normalizeAngle(patch.rotation);
+            touch(s.project);
+          }),
+
+        resizeZone: (id, handle, p) =>
+          set((s) => {
+            const z = s.project.zones?.find((x) => x.id === id);
+            if (!z || layoutBlocked(s)) return;
+            record(s);
+            const next = resizedZone(z as FloorZone, handle, p);
+            z.position = next.position;
+            z.size = next.size;
+            touch(s.project);
+          }),
+
         addPillarAt: (p) =>
           set((s) => {
             if (layoutBlocked(s)) return;
@@ -2038,6 +2104,14 @@ export const usePlannerStore = create<PlannerState>()(
               touch(s.project);
               return;
             }
+            if (sel.kind === 'zone') {
+              const z = s.project.zones?.find((x) => x.id === sel.id);
+              if (!z || layoutBlocked(s)) return;
+              record(s);
+              z.rotation = normalizeAngle(z.rotation + delta);
+              touch(s.project);
+              return;
+            }
             const target =
               sel.kind === 'pillar'
                 ? s.project.pillars.find((x) => x.id === sel.id)
@@ -2193,6 +2267,20 @@ export const usePlannerStore = create<PlannerState>()(
                 groupId: undefined,
               });
               s.selection = { kind: 'inventory', id };
+            } else if (sel.kind === 'zone') {
+              const orig = s.project.zones?.find((x) => x.id === sel.id);
+              if (!orig || layoutBlocked(s)) return;
+              record(s);
+              const id = newId('zone');
+              s.project.zones!.push({
+                ...orig,
+                id,
+                position: { x: (orig.position.x + offset) as Mm, y: (orig.position.y + offset) as Mm },
+                size: { ...orig.size },
+                ...(orig.stairs ? { stairs: [...orig.stairs] } : {}),
+                ...(orig.floor ? { floor: { ...orig.floor } } : {}),
+              });
+              s.selection = { kind: 'zone', id };
             } else {
               return;
             }
@@ -2250,6 +2338,11 @@ export const usePlannerStore = create<PlannerState>()(
               if (!s.project.annotations?.some((x) => x.id === sel.id)) return;
               record(s);
               s.project.annotations = s.project.annotations.filter((x) => x.id !== sel.id);
+            } else if (sel.kind === 'zone') {
+              if (!s.project.zones?.some((x) => x.id === sel.id) || layoutBlocked(s)) return;
+              record(s);
+              s.project.zones = s.project.zones.filter((x) => x.id !== sel.id);
+              if (!s.project.zones.length) delete s.project.zones;
             } else {
               return;
             }
@@ -2266,7 +2359,7 @@ export const usePlannerStore = create<PlannerState>()(
             if (locked) s.project.layoutLocked = true;
             else delete s.project.layoutLocked;
             // Put down anything that would change the layout.
-            if (locked && (s.tool === 'draw-room' || s.tool === 'add-pillar' || s.tool === 'add-partition' || s.tool === 'add-opening')) {
+            if (locked && (s.tool === 'draw-room' || s.tool === 'add-pillar' || s.tool === 'add-zone' || s.tool === 'add-partition' || s.tool === 'add-opening')) {
               s.tool = 'select';
               s.partitionStart = null;
               s.pendingOpening = null;

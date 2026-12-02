@@ -1,5 +1,5 @@
 import type { Mm } from './units';
-import type { RoomPolygon, Pillar, InventoryItem, ElectricalPoint, PlanNote } from './objects';
+import type { RoomPolygon, Pillar, InventoryItem, ElectricalPoint, PlanNote, FloorZone } from './objects';
 import type { Point } from './geometry';
 
 /**
@@ -82,6 +82,8 @@ export interface Project {
   room: RoomPolygon | null;
   pillars: Pillar[];
   inventory: InventoryItem[];
+  /** Parts of the floor that are raised, lowered, in another floor, or a walkway; later ones lie over earlier ones. */
+  zones?: FloorZone[];
   underlay?: PlanUnderlay | null;
   /** Narrowest acceptable aisle, mm. Defaults to 900 when absent. */
   minAisle?: Mm;

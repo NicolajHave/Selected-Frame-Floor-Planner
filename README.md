@@ -76,6 +76,32 @@ URL. No environment variables are needed.
    walls" above the plan: for their own view, kept with the link, and
    offered to the plan's owner as a suggestion ("Use in the plan" or
    "Dismiss"). It changes nothing in the plan by itself.
+   **Floor zones** (**+ Zone** in the top bar): drag out a part of the
+   floor that is not like the rest. A zone can lie some **steps up or
+   down** (Raised or Lowered in its panel, the number of steps and the
+   height of one — 170 mm unless you say otherwise), be laid in **a
+   floor of its own** (chosen like the shop's), or be a **walkway** —
+   or more than one of these at once. It is a rectangle: drag it to
+   move it, its handles to resize it, the knob to turn it; its corners
+   land on the room's corners, and where it reaches past the walls only
+   what is in the shop counts, so it can simply be dragged out wall to
+   wall (an L-shaped area is two zones). The steps are inside the zone,
+   along the sides they are on — left to itself every side that is not
+   at a wall, or the sides you choose under **Steps on**; the other
+   sides are a straight edge. On the plan a raised floor is lighter and
+   a lowered one darker, each step is a line, a walkway is hatched, and
+   a small tag says what the zone is ("Raised floor · 2 steps up ·
+   +340 mm"), or the name you give it. In 3D the zone is built: a slab
+   per step, or a pit with its steps in it, in its own floor or the
+   shop's, and what stands on it stands at its level (the walk-through
+   goes up and down with it). The layout check says when a fixture
+   stands across a zone's edge or on its steps (**Level**) or in a
+   walkway (**Walkway**), and the automatic proposal keeps both clear.
+   The PDF draws the zones on the plan with their tags; the elevations
+   show a raised floor at the wall and measure what stands on it from
+   the shop's floor. Zones are part of the floor plan: the same in
+   every layout variant, and held by **Lock floor plan**. They are kept
+   in `Project.zones` (lib/zones.ts).
 4. **Doors & windows**: pick one in the library and click a wall — a
    preview shows where it goes. Openings stay clear of corners and of
    each other. Drag one along its wall (or onto another), drag its

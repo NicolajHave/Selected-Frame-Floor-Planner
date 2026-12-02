@@ -143,6 +143,37 @@ export interface Accessory {
 }
 
 export type PlacedObject = Pillar | InventoryItem;
+
+/** A side of a floor zone, as the zone lies on the plan before it is turned. */
+export type ZoneSide = 'top' | 'right' | 'bottom' | 'left';
+
+/**
+ * A part of the shop's floor that is not like the rest (lib/zones.ts): some
+ * steps up or down, laid in another floor, or a walkway. A rectangle on the
+ * plan; where it reaches past the walls, only what is in the shop counts.
+ */
+export interface FloorZone {
+  id: string;
+  /** Its own name on the plan; what it is, in words, when absent. */
+  name?: string;
+  position: Point;       // centre, world coords
+  size: Pick<Size3D, 'width' | 'depth'>;
+  rotation: Radians;
+  /** Steps up (+) or down (−) from the shop's floor. 0 or absent: level with it. */
+  steps?: number;
+  /** The height of one step, mm (lib/zones STEP_RISE when absent). */
+  rise?: Mm;
+  /**
+   * The sides its steps are on. Absent: every side that is not at a wall.
+   * The other sides are a straight edge the full height.
+   */
+  stairs?: ZoneSide[];
+  /** Its own floor; the shop's when absent. */
+  floor?: FloorFinish;
+  /** A walkway: marked on the plan, and kept free of fixtures. */
+  walkway?: boolean;
+}
+
 export type SelectionKind =
   | 'corner'
   | 'pillar'
@@ -151,7 +182,8 @@ export type SelectionKind =
   | 'opening'
   | 'wall'
   | 'electrical'
-  | 'note';
+  | 'note'
+  | 'zone';
 
 export type ElectricalKind =
   | 'socket'

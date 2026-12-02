@@ -9,6 +9,7 @@ import { closestOnSegment, convexOverlap, edges, outlineGap, pointInPolygon, ray
 import { wallStyle } from '@/geometry/wallStyle';
 import { findAsset } from './assetCatalog';
 import { itemMount } from './racks';
+import { toZone, zoneInWords, zoneOutline, zoneSteps, zoneTopBox } from './zones';
 
 export const DEFAULT_MIN_AISLE = 900;
 
@@ -127,7 +128,8 @@ export function innerOutline(room: RoomPolygon): Polygon | null {
   });
 }
 
-export type IssueKind = 'overlap' | 'wall' | 'door' | 'aisle';
+/** 'level': half on a raised or lowered floor, or on its steps. 'walkway': standing in a walkway. */
+export type IssueKind = 'overlap' | 'wall' | 'door' | 'aisle' | 'level' | 'walkway';
 
 export interface LayoutIssue {
   key: string;
@@ -271,8 +273,44 @@ export function layoutIssues(project: Project, minAisle = DEFAULT_MIN_AISLE): La
     }
   }
 
+  // Floor zones: a fixture half on a raised or lowered floor or on its steps, or standing in a walkway.
+  for (const z of project.zones ?? []) {
+    const stepped = zoneSteps(z) !== 0;
+    if (!stepped && !z.walkway) continue;
+    const outline = zoneOutline(z);
+    const top = zoneTopBox(z, room);
+    for (const o of obstacles) {
+      if (o.kind !== 'inventory' || !convexOverlap(outline, o.outline, ZONE_SLACK)) continue;
+      const local = o.outline.map((p) => toZone(z, p));
+      const within = (x0: number, y0: number, x1: number, y1: number) =>
+        local.every((p) => p.x >= x0 - ZONE_SLACK && p.x <= x1 + ZONE_SLACK && p.y >= y0 - ZONE_SLACK && p.y <= y1 + ZONE_SLACK);
+      if (z.walkway) {
+        issues.push({
+          key: `walkway:${z.id}:${o.id}`,
+          kind: 'walkway',
+          message: `${o.name} stands in ${zoneInWords(z)}.`,
+          objectIds: [o.id],
+          at: centroid(o.outline),
+        });
+      }
+      // All of it on the level part: it stands there as on any floor.
+      if (!stepped || within(top.x0, top.y0, top.x1, top.y1)) continue;
+      const onSteps = within(-z.size.width / 2, -z.size.depth / 2, z.size.width / 2, z.size.depth / 2);
+      issues.push({
+        key: `level:${z.id}:${o.id}`,
+        kind: 'level',
+        message: onSteps ? `${o.name} stands on the steps of ${zoneInWords(z)}.` : `${o.name} stands across the edge of ${zoneInWords(z)}.`,
+        objectIds: [o.id],
+        at: centroid(o.outline),
+      });
+    }
+  }
+
   return issues;
 }
+
+/** How far (mm) a fixture may reach over a zone's edge and still count as on one side of it. */
+const ZONE_SLACK = 10;
 
 export interface Guide {
   from: Point;
