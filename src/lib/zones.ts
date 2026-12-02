@@ -4,6 +4,7 @@ import type { Point } from '@/model/geometry';
 import type { Mm } from '@/model/units';
 import { rectCorners } from '@/geometry/transform';
 import { clipToConvex } from '@/geometry/clip';
+import { roomOutline } from '@/geometry/curve';
 import { polygonArea, polygonCentroid } from '@/geometry/polygon';
 import { closestPointOnPolygon } from '@/geometry/insert';
 import { pointInPolygon } from '@/geometry/footprint';
@@ -48,7 +49,7 @@ export const zoneOutline = (z: FloorZone): Point[] => rectCorners(z.position, z.
 
 /** The shop's floor: what a zone can lie on. */
 export const floorOf = (room: RoomPolygon | null | undefined): Point[] | null =>
-  room && room.closed && room.corners.length >= 3 ? room.corners.map((c) => c.point) : null;
+  room && room.closed && room.corners.length >= 3 ? roomOutline(room) : null;
 
 /** A point on the plan, in the zone's own frame: x across its width, y down its depth, from its centre. */
 export function toZone(z: FloorZone, p: Point): { x: number; y: number } {

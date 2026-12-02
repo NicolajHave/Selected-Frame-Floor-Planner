@@ -27,6 +27,7 @@ import { measurePoint, measureTargets } from '@/geometry/measureSnap';
 import { clearanceGuides, moveForDistance, type GuideSide } from '@/lib/layout';
 import { footprint, rectCorners } from '@/geometry/transform';
 import { closestPointOnPolygon } from '@/geometry/insert';
+import { curveFor, isCurved, roomOutline, wallCurve } from '@/geometry/curve';
 import { boundingBox } from '@/geometry/polygon';
 import { pointAtDistance, snapPoint } from '@/geometry/snap';
 import { RectDraft } from './RectDraft';
@@ -174,7 +175,7 @@ export function Canvas() {
   useEffect(() => {
     if (fitOnce.current) return;
     if (!project.room?.closed) return;
-    const bb = boundingBox(project.room.corners.map((c) => c.point));
+    const bb = boundingBox(roomOutline(project.room));
     if (!bb || size.w === 0) return;
     const next = fitToBounds(bb, { width: size.w, height: size.h });
     setZoom(next.zoom);
@@ -197,6 +198,8 @@ export function Canvas() {
     /** A floor zone pressed, and moved once the pointer has: a click only selects it. */
     | { type: 'zone'; id: string; offset: Point; startX: number; startY: number; started: boolean }
     | { type: 'zone-handle'; id: string; handle: ZoneHandle }
+    /** The middle of a wall dragged across it: the wall bows into a curve. */
+    | { type: 'curve'; cornerId: string; /** How far the knob was pressed from where the wall's middle is, across the wall. */ grab: number; startX: number; startY: number; started: boolean }
     | { type: 'underlay'; offset: Point }
     | { type: 'opening'; id: string; grab: number }
     | { type: 'opening-end'; id: string; end: 'start' | 'end' }
@@ -361,6 +364,29 @@ export function Canvas() {
           y = corner.y + hd;
         }
         usePlannerStore.getState().updateZone(d.id, { position: { x: x as Mm, y: y as Mm } });
+        return;
+      }
+      if (d.type === 'curve') {
+        // The button was let go somewhere the plan did not see: nothing is being dragged.
+        if (e.buttons === 0) {
+          drag.current = null;
+          return;
+        }
+        if (!d.started) {
+          // A click (or a double-click, which straightens the wall) is not a drag.
+          if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
+          d.started = true;
+          beginGesture();
+          (e.currentTarget as Element).setPointerCapture(e.pointerId);
+        }
+        const now = usePlannerStore.getState();
+        const r = now.project.room;
+        const i = r ? r.corners.findIndex((c) => c.id === d.cornerId) : -1;
+        if (!r || i < 0) return;
+        let bow = curveFor(r, i, world) - d.grab;
+        // In steps of 50 mm, and straight when it is all but straight (Alt: as the pointer has it).
+        if (!e.altKey) bow = Math.abs(bow) < 12 / view.zoom ? 0 : Math.round(bow / 50) * 50;
+        now.updateWall(i, { curve: bow });
         return;
       }
       if (d.type === 'zone-handle') {
@@ -684,12 +710,31 @@ export function Canvas() {
     };
   };
 
+  /** The handle in the middle of the selected wall: dragged, it bows the wall. */
+  const onPointerDownCurve = (afterCornerId: string, e: React.PointerEvent<SVGElement>) => {
+    if (tool !== 'select' || !room) return;
+    e.stopPropagation();
+    if (e.button !== 0 || pressLocked({ kind: 'wall', id: afterCornerId }, e)) return;
+    const rect = getRect();
+    const index = room.corners.findIndex((c) => c.id === afterCornerId);
+    if (!rect || index < 0) return;
+    // The knob stands off the wall: the wall's middle follows the pointer from where the knob was pressed.
+    const grab = curveFor(room, index, eventToWorld(view, rect, e.clientX, e.clientY)) - wallCurve(room, index);
+    // No pointer capture yet: a double-click on the handle has to reach it.
+    drag.current = { type: 'curve', cornerId: afterCornerId, grab, startX: e.clientX, startY: e.clientY, started: false };
+  };
+
   const onDoubleClickEdge = (afterCornerId: string, e: React.MouseEvent<SVGElement>) => {
     if (tool !== 'select' || !room) return;
     e.stopPropagation();
     const rect = getRect();
     if (!rect) return;
     const world = eventToWorld(view, rect, e.clientX, e.clientY);
+    // On a curved wall the click itself: the store puts the corner on the curve.
+    if (isCurved(room, room.corners.findIndex((c) => c.id === afterCornerId))) {
+      insertCorner(afterCornerId, world);
+      return;
+    }
     // Project click onto edge for clean placement
     const nearest = closestPointOnPolygon(room.corners.map((c) => c.point), world, room.closed);
     insertCorner(afterCornerId, nearest?.point ?? world);
@@ -953,6 +998,8 @@ export function Canvas() {
             onPointerDownEdge={onPointerDownEdge}
             onDoubleClickEdge={onDoubleClickEdge}
             onPointerDownRoom={onPointerDownRoom}
+            onPointerDownCurve={tool === 'select' && !project.layoutLocked && !readOnlyPlan ? onPointerDownCurve : undefined}
+            onStraighten={(id) => usePlannerStore.getState().updateWall(room.corners.findIndex((c) => c.id === id), { curve: null })}
           >
             {zoneShapes}
           </Room>

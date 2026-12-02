@@ -2,6 +2,7 @@ import type { Point } from '@/model/geometry';
 import type { Opening, RoomPolygon } from '@/model/objects';
 import type { Mm } from '@/model/units';
 import { signedArea } from './polygon';
+import { isCurved, wallBetween } from './curve';
 
 export interface WallFrame {
   /** Index of the wall (= index of its start corner). */
@@ -71,14 +72,37 @@ export interface WallHit {
   length: number;
 }
 
-/** The wall closest to `p`. */
-export function nearestWall(room: RoomPolygon, p: Point): WallHit | null {
+/**
+ * The wall closest to `p`. A curved wall is measured to along its curve
+ * (`along` and `length` are along it too). `only: 'straight'` leaves curved
+ * walls out: doors, windows and wall points go on straight walls.
+ */
+export function nearestWall(room: RoomPolygon, p: Point, only: 'any' | 'straight' = 'any'): WallHit | null {
   let best: WallHit | null = null;
   const n = room.corners.length;
   const lastWall = room.closed ? n - 1 : n - 2;
   for (let i = 0; i <= lastWall; i++) {
     const w = wallFrame(room, i);
     if (!w) continue;
+    const between = wallBetween(room, i);
+    if (between.length) {
+      if (only === 'straight') continue;
+      // Piece by piece along the curve.
+      const pts = [w.a, ...between, w.b];
+      const lengths = pts.slice(1).map((q, k) => Math.hypot(q.x - pts[k]!.x, q.y - pts[k]!.y));
+      const length = lengths.reduce((sum, l) => sum + l, 0);
+      let run = 0;
+      for (let k = 0; k + 1 < pts.length; k++) {
+        const a = pts[k]!;
+        const b = pts[k + 1]!;
+        const l = lengths[k]! || 1;
+        const t = Math.max(0, Math.min(l, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l));
+        const distance = Math.hypot(p.x - (a.x + ((b.x - a.x) * t) / l), p.y - (a.y + ((b.y - a.y) * t) / l));
+        if (!best || distance < best.distance) best = { index: i, cornerId: room.corners[i]!.id, along: run + t, distance, length };
+        run += lengths[k]!;
+      }
+      continue;
+    }
     const along = Math.max(0, Math.min(w.length, (p.x - w.a.x) * w.ux + (p.y - w.a.y) * w.uy));
     const distance = Math.hypot(p.x - (w.a.x + w.ux * along), p.y - (w.a.y + w.uy * along));
     if (!best || distance < best.distance) {
@@ -117,7 +141,7 @@ export function reanchorByPosition(
   return before.openings.flatMap((o) => {
     const span = openingSpan(before, o);
     if (!span) return [];
-    const hit = nearestWall(after, span.center);
+    const hit = nearestWall(after, span.center, 'straight');
     if (!hit) return [];
     return [{ ...o, wallStartCornerId: hit.cornerId, offset: hit.along as Mm }];
   });
@@ -192,7 +216,8 @@ export function projectOnWall(room: RoomPolygon, index: number, p: Point): { alo
 
 export type Placement =
   | { ok: true; index: number; cornerId: string; offset: number }
-  | { ok: false; index: number | null; reason: 'far' | 'full' };
+  /** 'curved': the wall there is a curved one, which takes no doors or windows. */
+  | { ok: false; index: number | null; reason: 'far' | 'full' | 'curved' };
 
 /**
  * Where a new opening `width` wide goes for a click at `p`: on the nearest
@@ -200,8 +225,12 @@ export type Placement =
  * slid to the nearest free stretch.
  */
 export function placeOpening(room: RoomPolygon, p: Point, width: number, reach: number): Placement {
-  const hit = room.closed ? nearestWall(room, p) : null;
-  if (!hit || hit.distance > reach) return { ok: false, index: null, reason: 'far' };
+  const hit = room.closed ? nearestWall(room, p, 'straight') : null;
+  if (!hit || hit.distance > reach) {
+    const any = room.closed ? nearestWall(room, p) : null;
+    if (any && any.distance <= reach && isCurved(room, any.index)) return { ok: false, index: any.index, reason: 'curved' };
+    return { ok: false, index: null, reason: 'far' };
+  }
   const offset = fitOpening(room, hit.index, width, hit.along);
   if (offset === null) return { ok: false, index: hit.index, reason: 'full' };
   return { ok: true, index: hit.index, cornerId: hit.cornerId, offset };

@@ -5,6 +5,7 @@ import { usePlannerStore } from '@/store/plannerStore';
 import type { Mm } from '@/model/units';
 import { openingSpan, wallFrame } from '@/geometry/openings';
 import { wallHeightOf, wallStyle } from '@/geometry/wallStyle';
+import { wallArc, wallCurve, wallMiddle, wallRun } from '@/geometry/curve';
 import { OPENING_TYPES, openingType } from '@/lib/openingTypes';
 import { Section } from '../ui/Section';
 import { NumberField } from '../ui/NumberField';
@@ -33,6 +34,10 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
 
   const style = wallStyle(room, index);
   const height = wallHeightOf(room, index);
+  // A curved wall: how far it bows, and its length along the curve.
+  const curve = wallCurve(room, index);
+  const arc = wallArc(room, index);
+  const run = wallRun(room, index);
   const openings = room.openings
     .filter((o) => o.wallStartCornerId === cornerId)
     .map((o) => ({ o, span: openingSpan(room, o) }))
@@ -44,7 +49,8 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
         <div className="flex flex-col gap-1">
           <p className="font-display text-[18px] italic leading-tight text-ink-900">Wall {index + 1}</p>
           <p className="text-[11px] text-ink-500">
-            {style.transparent ? `Open side · ${m(w.length)} m` : `Solid · ${m(w.length)} × ${m(height)} m`}
+            {style.transparent ? `Open side · ${m(run)} m` : `Solid · ${m(run)} × ${m(height)} m`}
+            {curve !== 0 && ' · curved'}
           </p>
         </div>
       </Section>
@@ -53,7 +59,7 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
 
       <Section title="Size">
         <NumberField
-          label="Length"
+          label={curve ? 'Length, straight between its corners' : 'Length'}
           unit="mm"
           value={Math.round(w.length)}
           step={10}
@@ -78,6 +84,33 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
             </>
           ) : (
             'Same as the room’s walls until you change it here.'
+          )}
+        </p>
+      </Section>
+
+      <div className="h-px bg-wall-200" />
+
+      <Section title="Curve">
+        <NumberField
+          label="Bow"
+          unit="mm"
+          value={curve}
+          step={50}
+          min={-Math.floor(w.length / 2)}
+          max={Math.floor(w.length / 2)}
+          onCommit={(v) => updateWall(index, { curve: v })}
+        />
+        <p className="text-[11px] leading-relaxed text-ink-500" data-testid="wall-curve">
+          {arc ? (
+            <>
+              Its middle bows {Math.abs(curve).toLocaleString('da-DK')} mm {curve > 0 ? 'out of' : 'into'} the room: {m(run)} m along the wall, a
+              circle of {m(arc.radius)} m radius.{' '}
+              <button className="underline underline-offset-2 hover:text-ink-900" onClick={() => updateWall(index, { curve: null })}>
+                Make it straight
+              </button>
+            </>
+          ) : (
+            'How far the wall’s middle bows from the straight line between its corners: out of the room, or into it with a minus. Or drag the round knob at the middle of the wall on the plan.'
           )}
         </p>
       </Section>
@@ -172,14 +205,22 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
             ))}
           </ul>
         )}
-        <div className="grid grid-cols-2 gap-1">
-          {OPENING_TYPES.map((t) => (
-            <Button key={t.kind} variant="subtle" className="justify-center" onClick={() => addOpeningOnWall(index, t.kind)}>
-              + {t.name}
-            </Button>
-          ))}
-        </div>
-        <p className="text-[11px] text-ink-500">Added in the middle of the wall, or the nearest free spot.</p>
+        {curve ? (
+          <p className="text-[11px] leading-relaxed text-ink-500">
+            A curved wall takes no doors, windows or wall points yet. Add a corner either side of where one goes and straighten the stretch between them.
+          </p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-1">
+              {OPENING_TYPES.map((t) => (
+                <Button key={t.kind} variant="subtle" className="justify-center" onClick={() => addOpeningOnWall(index, t.kind)}>
+                  + {t.name}
+                </Button>
+              ))}
+            </div>
+            <p className="text-[11px] text-ink-500">Added in the middle of the wall, or the nearest free spot.</p>
+          </>
+        )}
       </Section>
 
       <div className="h-px bg-wall-200" />
@@ -188,12 +229,7 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
         <Button
           variant="subtle"
           className="justify-center"
-          onClick={() =>
-            insertCorner(cornerId, {
-              x: ((w.a.x + w.b.x) / 2) as Mm,
-              y: ((w.a.y + w.b.y) / 2) as Mm,
-            })
-          }
+          onClick={() => insertCorner(cornerId, wallMiddle(room, index) ?? { x: ((w.a.x + w.b.x) / 2) as Mm, y: ((w.a.y + w.b.y) / 2) as Mm })}
         >
           Add a corner in the middle
         </Button>

@@ -21,6 +21,7 @@ import { floorObstacles } from '@/lib/layout';
 import { walkStart, type WalkPose } from '@/lib/walk';
 import { activeVariantName } from '@/lib/variants';
 import { floorHeightAt, zoneLevel } from '@/lib/zones';
+import { roomOutline } from '@/geometry/curve';
 import type { Point } from '@/model/geometry';
 
 export { MM } from './units';
@@ -46,7 +47,7 @@ export function ThreeCanvas() {
 
   // Camera start + orbit target from the room's footprint. Keyed on the
   // numbers, not the room object, so edits don't yank the camera around.
-  const bb = room?.closed ? boundingBox(room.corners.map((c) => c.point)) : null;
+  const bb = room?.closed ? boundingBox(roomOutline(room)) : null;
   const key = bb ? `${bb.min.x},${bb.min.y},${bb.max.x},${bb.max.y}` : 'none';
   const { target, position } = useMemo<{ target: Vec3; position: Vec3 }>(() => {
     if (!bb) return { target: [0, 0.8, 0], position: [6, 5.5, 7] };

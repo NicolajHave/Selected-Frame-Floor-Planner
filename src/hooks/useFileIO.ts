@@ -5,7 +5,7 @@ import { usePlannerStore } from '@/store/plannerStore';
 import { downloadJson, readJsonFile } from '@/lib/io';
 import { wallLengths } from '@/geometry/walls';
 import { cornerAngles } from '@/geometry/corners';
-import { polygonArea } from '@/geometry/polygon';
+import { roomArea, wallRuns } from '@/geometry/curve';
 import type { ExportPayload, Project } from '@/model/project';
 import { inlineProject } from '@/lib/assets';
 
@@ -32,10 +32,9 @@ export function useFileIO() {
       derived: project.room
         ? {
             wallLengths: wallLengths(project.room.corners, project.room.closed),
+            wallRuns: wallRuns(project.room),
             cornerAngles: cornerAngles(project.room.corners, project.room.closed),
-            area: project.room.closed
-              ? polygonArea(project.room.corners.map((c) => c.point))
-              : 0,
+            area: roomArea(project.room),
           }
         : null,
       exportedAt: new Date().toISOString(),

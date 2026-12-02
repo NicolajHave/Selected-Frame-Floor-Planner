@@ -23,7 +23,9 @@ export interface ViewState {
  * exports and panels share one shape.
  */
 export interface DerivedMetrics {
-  wallLengths: number[];   // mm, in corner order
+  wallLengths: number[];   // mm, in corner order: between a wall's two corners
+  /** mm, in corner order: along each wall — longer than `wallLengths` for a curved wall. */
+  wallRuns: number[];
   cornerAngles: number[];  // degrees, in corner order
   area: number;            // mm²
 }

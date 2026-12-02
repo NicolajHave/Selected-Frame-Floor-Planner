@@ -6,7 +6,7 @@ import { usePlannerStore } from '@/store/plannerStore';
 import { buildPartsList } from '@/lib/partsList';
 import { layoutIssues } from '@/lib/layout';
 import { eur } from '@/lib/prices';
-import { polygonArea } from '@/geometry/polygon';
+import { roomArea } from '@/geometry/curve';
 import { variantList, withVariant } from '@/lib/variants';
 import { Dialog } from '../ui/Dialog';
 import { Button } from '../ui/Button';
@@ -18,7 +18,7 @@ export function CompareVariantsDialog({ onClose }: { onClose: () => void }) {
   const project = usePlannerStore((s) => s.project);
   const switchVariant = usePlannerStore((s) => s.switchVariant);
   const room = project.room;
-  const areaM2 = room?.closed ? polygonArea(room.corners.map((c) => c.point)) / 1e6 : 0;
+  const areaM2 = room ? roomArea(room) / 1e6 : 0;
   // Prices are internal: a shared view-only link doesn't show them.
   const showPrices = usePlannerStore((s) => !s.shared);
   const budget = showPrices ? project.budgetEur : undefined;

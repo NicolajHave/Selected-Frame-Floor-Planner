@@ -44,6 +44,13 @@ export interface WallStyle {
    * left out in 3D; customers walk in across it (the shop's entrance).
    */
   transparent?: boolean;
+  /**
+   * A curved wall (geometry/curve.ts): how far its middle bows from the
+   * straight line between its two corners, mm — out of the room when
+   * positive, into it when negative. It is an arc of a circle through both
+   * corners. Absent or 0: a straight wall.
+   */
+  curve?: Mm;
 }
 
 export type OpeningKind = 'door' | 'double-door' | 'opening' | 'window';

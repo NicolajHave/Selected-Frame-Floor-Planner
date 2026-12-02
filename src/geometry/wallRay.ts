@@ -2,6 +2,7 @@ import type { Point } from '@/model/geometry';
 import type { RoomPolygon } from '@/model/objects';
 import type { Mm } from '@/model/units';
 import { wallFrame } from './openings';
+import { isCurved } from './curve';
 import { wallHeightOf, wallStyle } from './wallStyle';
 
 /** A point or direction in the room: x and y on the plan, z up from the floor (mm). */
@@ -63,7 +64,8 @@ export function wallUnderRay(room: RoomPolygon, origin: Vec3, direction: Vec3): 
   let nearest = Infinity;
   for (let i = 0; i < room.corners.length; i++) {
     const w = wallFrame(room, i);
-    if (!w || wallStyle(room, i).transparent) continue;
+    // A curved wall is not one flat face, and takes no doors, windows or wall points.
+    if (!w || wallStyle(room, i).transparent || isCurved(room, i)) continue;
     const m = meetFace(room, w, origin, direction);
     if (!m || !m.facing || m.t >= nearest) continue;
     if (m.along < 0 || m.along > w.length || m.height < 0 || m.height > wallHeightOf(room, i)) continue;

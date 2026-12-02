@@ -5,6 +5,7 @@ import type { ViewState, DerivedMetrics } from '@/model/project';
 import { formatAngle, formatArea, formatLength } from '@/model/units';
 import { pxStroke } from './viewport';
 import { polygonCentroid } from '@/geometry/polygon';
+import { isCurved, wallMiddle } from '@/geometry/curve';
 
 interface Props {
   room: RoomPolygon;
@@ -25,8 +26,11 @@ export function Measurements({ room, view, metrics }: Props) {
   for (let i = 0; i < last; i++) {
     const a = corners[i]!.point;
     const b = corners[(i + 1) % corners.length]!.point;
-    const mx = (a.x + b.x) / 2;
-    const my = (a.y + b.y) / 2;
+    // A curved wall: its length along the curve, at the curve's middle.
+    const curved = isCurved(room, i);
+    const middle = curved ? wallMiddle(room, i) : null;
+    const mx = middle?.x ?? (a.x + b.x) / 2;
+    const my = middle?.y ?? (a.y + b.y) / 2;
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
@@ -47,7 +51,7 @@ export function Measurements({ room, view, metrics }: Props) {
         fill="var(--wall-stroke)"
         pointerEvents="none"
       >
-        {formatLength(metrics.wallLengths[i] ?? 0)}
+        {curved ? `⌒ ${formatLength(metrics.wallRuns[i] ?? 0)}` : formatLength(metrics.wallLengths[i] ?? 0)}
       </text>,
     );
   }

@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { usePlannerStore } from './plannerStore';
 import { wallLengths } from '@/geometry/walls';
 import { cornerAngles } from '@/geometry/corners';
-import { polygonArea } from '@/geometry/polygon';
+import { roomArea, wallRuns } from '@/geometry/curve';
 import type { DerivedMetrics } from '@/model/project';
 import { DEFAULT_MIN_AISLE, layoutIssues, type LayoutIssue } from '@/lib/layout';
 
@@ -19,8 +19,7 @@ export function useDerivedMetrics(): DerivedMetrics | null {
     if (!room) return null;
     const lengths = wallLengths(room.corners, room.closed);
     const angles = cornerAngles(room.corners, room.closed);
-    const area = room.closed ? polygonArea(room.corners.map((c) => c.point)) : 0;
-    return { wallLengths: lengths, cornerAngles: angles, area };
+    return { wallLengths: lengths, wallRuns: wallRuns(room), cornerAngles: angles, area: roomArea(room) };
   }, [room]);
 }
 

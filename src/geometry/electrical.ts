@@ -76,7 +76,8 @@ export function wallAnchorAt(
   p: Point,
   reach: number,
 ): { wallStartCornerId: string; offset: Mm } | null {
-  const hit = room.closed ? nearestWall(room, p) : null;
+  // On a straight wall: a curved one takes no wall points.
+  const hit = room.closed ? nearestWall(room, p, 'straight') : null;
   if (!hit || hit.distance > reach) return null;
   return {
     wallStartCornerId: hit.cornerId,
@@ -97,7 +98,7 @@ export function reanchorElectrical(
     if (e.position) return [e];
     const a = electricalAnchor(before, e);
     if (!a) return [];
-    const hit = nearestWall(after, a.point);
+    const hit = nearestWall(after, a.point, 'straight');
     if (!hit) return [];
     return [{ ...e, wallStartCornerId: hit.cornerId, offset: hit.along as Mm }];
   });

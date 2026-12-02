@@ -70,6 +70,7 @@ import { outset } from '@/lib/wallTrace';
 import { FRONT_HANG, TRAY_3X3, TRAY_3X5, accessoryFits, accessoryHosts, freeShelf, frontHangAt, hangBars, roomFor } from '@/lib/accessories';
 import { LAYOUT_LOCKED_MESSAGE, isLayoutKind, isLocked, itemLockedMessage } from '@/lib/locks';
 import { MIN_ZONE, resizedZone, type ZoneHandle } from '@/lib/zones';
+import { isCurved, wallArc, wallCurve } from '@/geometry/curve';
 import type { CloudProject, CloudRole, SaveResult, SharedProject } from '@/lib/cloud/api';
 
 export type Tool =
@@ -329,7 +330,7 @@ interface PlannerState {
   deleteCorner: (cornerId: string) => void;
   updateRoomMeta: (patch: Partial<Pick<RoomPolygon, 'wallThickness' | 'wallHeight'>>) => void;
   /** Wall `index`: its own height (null = the room's) and whether it is see-through. */
-  updateWall: (index: number, patch: { height?: number | null; transparent?: boolean; color?: string | null }) => void;
+  updateWall: (index: number, patch: { height?: number | null; transparent?: boolean; color?: string | null; curve?: number | null }) => void;
   /** The room's floor (a kind and a tone, see lib/finishes); null for the planner's neutral floor. */
   setFloorFinish: (floor: FloorFinish | null) => void;
   /** The colour of the room's walls, `#rrggbb`; null for the planner's neutral walls. */
@@ -457,6 +458,10 @@ function makeProject(name = 'Untitled plan'): Project {
 }
 
 const metres = (n: number) => `${(n / 1000).toFixed(1)} m`;
+
+/** Said when a door, window or wall point is put on a curved wall. */
+const CURVED_WALL_MESSAGE =
+  'A curved wall takes no doors, windows or wall points yet. Add a corner either side of where it goes (double-click the wall) and straighten the stretch between them.';
 
 let noticeSeq = 0;
 
@@ -843,7 +848,9 @@ export const usePlannerStore = create<PlannerState>()(
                   ? 'Draw and close the room first — doors and windows go in its walls.'
                   : where && !where.ok && where.reason === 'full'
                     ? `No room for a ${formatMm(t.width)} ${t.name.toLowerCase()} on wall ${where.index! + 1}. Move or narrow what is there, or pick another wall.`
-                    : `Click on a wall to place the ${t.name.toLowerCase()}.`,
+                    : where && !where.ok && where.reason === 'curved'
+                      ? CURVED_WALL_MESSAGE
+                      : `Click on a wall to place the ${t.name.toLowerCase()}.`,
               );
               return;
             }
@@ -861,6 +868,10 @@ export const usePlannerStore = create<PlannerState>()(
             const room = s.project.room;
             const w = room ? wallFrame(room, index) : null;
             if (!room || !w || layoutBlocked(s)) return;
+            if (isCurved(room, index)) {
+              s.notice = info(CURVED_WALL_MESSAGE);
+              return;
+            }
             const t = openingType(kind);
             const offset = fitOpening(room, index, t.width, w.length / 2);
             if (offset === null) {
@@ -914,7 +925,7 @@ export const usePlannerStore = create<PlannerState>()(
               index = current;
               want = onCurrent.along + grab;
             } else {
-              const hit = nearestWall(room, p);
+              const hit = nearestWall(room, p, 'straight');
               if (!hit) return;
               index = hit.index;
               want = hit.along;
@@ -1715,6 +1726,30 @@ export const usePlannerStore = create<PlannerState>()(
             if (!room || layoutBlocked(s)) return;
             const idx = room.corners.findIndex((c) => c.id === afterCornerId);
             if (idx < 0) return;
+            // On a curved wall the new corner lies on the curve, and both stretches stay on it: the wall keeps its shape.
+            const arc = wallArc(room as RoomPolygon, idx);
+            if (arc) {
+              const bow = wallCurve(room as RoomPolygon, idx);
+              const d = Math.hypot(p.x - arc.centre.x, p.y - arc.centre.y) || 1;
+              const on = {
+                x: (arc.centre.x + ((p.x - arc.centre.x) / d) * arc.radius) as Mm,
+                y: (arc.centre.y + ((p.y - arc.centre.y) / d) * arc.radius) as Mm,
+              };
+              // How far its middle is from the straight line, for a stretch of the same circle `chord` long.
+              const bowOf = (chord: number) => Math.sign(bow) * (arc.radius - Math.sqrt(Math.max(0, arc.radius ** 2 - (chord / 2) ** 2)));
+              const first = Math.hypot(on.x - arc.a.x, on.y - arc.a.y);
+              const second = Math.hypot(arc.b.x - on.x, arc.b.y - on.y);
+              if (first < 200 || second < 200) return;
+              record(s);
+              const id = newId('cor');
+              room.corners.splice(idx + 1, 0, { id, point: on });
+              const style = room.walls![afterCornerId]!;
+              room.walls![id] = { ...style, curve: mm(bowOf(second)) };
+              style.curve = mm(bowOf(first));
+              s.selection = { kind: 'corner', id };
+              touch(s.project);
+              return;
+            }
             record(s);
             const snapped = maybeSnap(s.view, p);
             const start = room.corners[idx]!.point;
@@ -1813,12 +1848,33 @@ export const usePlannerStore = create<PlannerState>()(
             const corner = room?.corners[index];
             if (!room || !corner || !wallFrame(room, index)) return;
             // A wall's colour is not part of the floor plan: the lock leaves it free.
-            const shapes = patch.height !== undefined || patch.transparent !== undefined;
+            const shapes = patch.height !== undefined || patch.transparent !== undefined || patch.curve !== undefined;
             if (shapes && layoutBlocked(s)) return;
             if (patch.color !== undefined && patch.color !== null && !isColor(patch.color)) return;
+            // A curve: never more than a half circle; and what is in or on the wall has to be off it first.
+            let curve: number | undefined;
+            if (patch.curve !== undefined) {
+              const w = wallFrame(room, index)!;
+              curve = Math.round(Math.max(-w.length / 2, Math.min(w.length / 2, Number(patch.curve) || 0)));
+              if (Math.abs(curve) < 5) curve = 0;
+              const held =
+                room.openings.some((o) => o.wallStartCornerId === corner.id) ||
+                !!s.project.electrical?.some((e) => e.wallStartCornerId === corner.id);
+              if (curve && held) {
+                s.notice = info(
+                  'Take the doors, windows and wall points off this wall before curving it — or add a corner either side of them (double-click the wall) and curve the stretches beside.',
+                );
+                return;
+              }
+              if (curve === (room.walls?.[corner.id]?.curve ?? 0)) return;
+            }
             record(s);
             const walls = (room.walls ??= {});
             const style = { ...walls[corner.id] };
+            if (curve !== undefined) {
+              if (curve) style.curve = mm(curve);
+              else delete style.curve;
+            }
             if (patch.height !== undefined) {
               if (patch.height === null || patch.height === room.wallHeight) delete style.height;
               else style.height = mm(patch.height);

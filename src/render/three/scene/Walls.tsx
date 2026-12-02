@@ -7,6 +7,7 @@ import { useStage } from './stage';
 import type { RoomPolygon } from '@/model/objects';
 import { openingSpan, wallFrame } from '@/geometry/openings';
 import { wallHeightOf, wallStyle } from '@/geometry/wallStyle';
+import { flatRoom, wallOf } from '@/geometry/curve';
 import { DEFAULT_WALL_COLOR, wallColorOf } from '@/lib/finishes';
 import { MM } from '../units';
 
@@ -46,7 +47,9 @@ interface WallSide {
  *
  * A wall is the colour chosen for the room's walls, or its own (lib/finishes).
  */
-export function Walls({ room }: { room: RoomPolygon }) {
+export function Walls({ room: real }: { room: RoomPolygon }) {
+  // A curved wall stands as the short straight walls it is drawn with, each cut away on its own as the camera turns.
+  const room = flatRoom(real);
   const groups = useRef<(THREE.Group | null)[]>([]);
   const stage = useStage();
   const thickness = room.wallThickness * MM;
@@ -117,7 +120,8 @@ export function Walls({ room }: { room: RoomPolygon }) {
       const g = groups.current[i];
       if (!g || !side) return;
       const outside = (camera.position.x - side.mx) * side.nx + (camera.position.z - side.mz) * side.nz;
-      g.visible = stage && stage.onlyWall !== null ? i === stage.onlyWall : outside <= 0;
+      // A staged picture names a wall of the room as it is drawn: every piece of it shows.
+      g.visible = stage && stage.onlyWall !== null ? wallOf(real, i) === stage.onlyWall : outside <= 0;
     });
   });
 

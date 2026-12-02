@@ -10,6 +10,7 @@ import { footprint, rectCorners } from '@/geometry/transform';
 import { openingSpan, wallFrame } from '@/geometry/openings';
 import { polygonArea } from '@/geometry/polygon';
 import { wallLengths } from '@/geometry/walls';
+import { arcAt, roomArea, roomOutline, wallArc, wallCurve, wallMiddle, wallRun, wallRuns } from '@/geometry/curve';
 import { findAsset } from './assetCatalog';
 import { electricalType } from './electricalTypes';
 import { electricalAnchor } from '@/geometry/electrical';
@@ -239,7 +240,8 @@ function drawPlanPage(
   const pts: Point[] = [];
   if (room) {
     const h = room.wallThickness;
-    for (const { point: c } of room.corners) {
+    // With the curves of its walls: a wall that bows out is part of the drawing.
+    for (const c of roomOutline(room)) {
       pts.push(pt(c.x - h, c.y), pt(c.x + h, c.y), pt(c.x, c.y - h), pt(c.x, c.y + h));
     }
   }
@@ -564,6 +566,34 @@ function drawWalls(doc: JsPdf, room: RoomPolygon, P: (p: Point) => readonly [num
       .filter((s): s is NonNullable<typeof s> => !!s)
       .sort((a, b) => a.offset - b.offset);
     const clear = !!wallStyle(room, i).transparent;
+    const arc = wallArc(room, i);
+    if (arc) {
+      // A curved wall: a band along its arc (it has no openings), its ends running on half a thickness like a straight wall's.
+      const side = -w.uy * w.nx + w.ux * w.ny >= 0 ? 1 : -1;
+      const steps = 32;
+      const at = (k: number, to: number) => {
+        const t = Math.max(0, Math.min(1, k / steps));
+        const q = arcAt(arc, t);
+        const over = k < 0 ? -half : k > steps ? half : 0;
+        return pt(q.point.x + q.ux * over + -q.uy * side * half * to, q.point.y + q.uy * over + q.ux * side * half * to);
+      };
+      const ks = Array.from({ length: steps + 3 }, (_, k) => k - 1);
+      const outer = ks.map((k) => at(k, -1));
+      const inner = ks.map((k) => at(k, 1));
+      if (!clear) {
+        polygon(doc, [...outer, ...inner.reverse()].map(P), WALL, null);
+      } else {
+        doc.setDrawColor(...WALL);
+        doc.setLineWidth(0.2);
+        doc.setLineDashPattern([1.2, 0.8], 0);
+        for (const line of [outer, inner]) {
+          const pts = line.map(P);
+          doc.lines(pts.slice(1).map(([x, y], k) => [x - pts[k]![0], y - pts[k]![1]]), pts[0]![0], pts[0]![1], [1, 1], 'S', false);
+        }
+        doc.setLineDashPattern([], 0);
+      }
+      continue;
+    }
     const piece = (from: number, to: number) => {
       if (to - from < 1) return;
       const at = (d: number, side: number) =>
@@ -655,12 +685,15 @@ function drawWallDimensions(doc: JsPdf, room: RoomPolygon, P: (p: Point) => read
   lengths.forEach((len, i) => {
     const w = wallFrame(room, i);
     if (!w || len < 1) return;
+    // A wall that bows out of the room: its measure stands clear of the bow.
+    const bow = wallCurve(room, i);
+    const clearOf = offset + Math.max(0, bow);
     const out = (p: Point, d: number) => pt(p.x - w.nx * d, p.y - w.ny * d);
-    const a = P(out(w.a, offset));
-    const b = P(out(w.b, offset));
+    const a = P(out(w.a, clearOf));
+    const b = P(out(w.b, clearOf));
     doc.setLineWidth(0.15);
     doc.line(...a, ...b);
-    for (const p of [w.a, w.b]) doc.line(...P(out(p, offset - 2 * scale)), ...P(out(p, offset + 2 * scale)));
+    for (const p of [w.a, w.b]) doc.line(...P(out(p, clearOf - 2 * scale)), ...P(out(p, clearOf + 2 * scale)));
     // Readable from the bottom or the right: angle in (−90°, 90°].
     let angle = (-Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
     if (angle > 90) angle -= 180;
@@ -671,7 +704,8 @@ function drawWallDimensions(doc: JsPdf, room: RoomPolygon, P: (p: Point) => read
     const upY = -Math.cos(rad);
     const tx = (a[0] + b[0]) / 2 + upX * 1;
     const ty = (a[1] + b[1]) / 2 + upY * 1;
-    doc.text(num(len), tx, ty, { align: 'center', angle });
+    // A curved wall: between its corners, and along the wall itself.
+    doc.text(bow ? `${num(len)} straight · ${num(wallRun(room, i))} along the curve` : num(len), tx, ty, { align: 'center', angle });
   });
 }
 
@@ -741,7 +775,9 @@ function drawWallNumbers(doc: JsPdf, room: RoomPolygon, P: (p: Point) => readonl
     const ny = (n[1] - a[1]) / nl;
     const t = (room.wallThickness / 2) * (nl / 1000) + 3.2;
     font(doc, 6.5, 'bold', SAGE);
-    doc.text(`W${i + 1}`, (a[0] + b[0]) / 2 + nx * t, (a[1] + b[1]) / 2 + ny * t, { align: 'center', baseline: 'middle' });
+    // At the wall's middle: of its curve, for a curved wall.
+    const m = P(wallMiddle(room, i) ?? pt((w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2));
+    doc.text(`W${i + 1}`, m[0] + nx * t, m[1] + ny * t, { align: 'center', baseline: 'middle' });
   });
 }
 
@@ -836,8 +872,8 @@ function drawColumn(
 
   // Title block
   const room = project.room;
-  const areaM2 = room?.closed ? polygonArea(room.corners.map((c) => c.point)) / 1e6 : 0;
-  const walls = room ? wallLengths(room.corners, room.closed).reduce((a, b) => a + b, 0) : 0;
+  const areaM2 = room ? roomArea(room) / 1e6 : 0;
+  const walls = room ? wallRuns(room).reduce((a, b) => a + b, 0) : 0;
   const rows: [string, string][] = [
     ['Project', project.name || 'Untitled plan'],
     ...(activeVariantName(project) ? ([['Layout', activeVariantName(project)!]] as [string, string][]) : []),

@@ -4,6 +4,7 @@ import { rectCorners } from '@/geometry/transform';
 import { wallFrame } from '@/geometry/openings';
 import { findAsset } from './assetCatalog';
 import { innerOutline } from './layout';
+import { flatIndex } from '@/geometry/curve';
 
 /**
  * The measures along a wall, for its elevation: where the doors and windows
@@ -76,8 +77,9 @@ export function wallDims(project: Project, wallIndex: number): WallDims | null {
   const along = (p: Point) => (p.x - w.a.x) * w.ux + (p.y - w.a.y) * w.uy;
   const inner = innerOutline(room);
   // Whole millimetres from the start: the stretches then add up to the wall exactly, as written.
-  const start = Math.round(inner ? along(inner[wallIndex]!) : 0);
-  const end = Math.round(inner ? along(inner[(wallIndex + 1) % n]!) : w.length);
+  // The inside outline has the points of curved walls in it: this wall's ends are where its corners are in that.
+  const start = Math.round(inner ? along(inner[flatIndex(room, wallIndex)]!) : 0);
+  const end = Math.round(inner ? along(inner[flatIndex(room, (wallIndex + 1) % n)]!) : w.length);
   if (end - start < SLIVER) return null;
 
   const openings = room.openings

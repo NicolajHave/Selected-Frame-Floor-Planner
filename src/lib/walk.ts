@@ -4,6 +4,7 @@ import type { RoomPolygon } from '@/model/objects';
 import { openingSpan, wallFrame } from '@/geometry/openings';
 import { closestOnSegment, edges, pointInPolygon, type Polygon } from '@/geometry/footprint';
 import { polygonCentroid } from '@/geometry/polygon';
+import { flatRoom } from '@/geometry/curve';
 
 /** Eye height of a standing visitor, mm. */
 export const EYE_HEIGHT_MM = 1650;
@@ -50,7 +51,9 @@ export function walkStart(room: RoomPolygon, obstacles: Polygon[] = []): WalkPos
 const rank = (kind: string) => (kind === 'door' || kind === 'double-door' ? 0 : kind === 'opening' ? 1 : 2);
 
 /** Whether the eye may be at `p`: inside the room, clear of every wall and fixture. */
-export function allowed(room: RoomPolygon, p: Point, obstacles: Polygon[] = []): boolean {
+export function allowed(real: RoomPolygon, p: Point, obstacles: Polygon[] = []): boolean {
+  // A curved wall keeps one out as the short straight walls it is drawn with.
+  const room = flatRoom(real);
   if (!room.closed || !pointInPolygon(p, room.corners.map((c) => c.point))) return false;
   const min = room.wallThickness / 2 + WALL_CLEARANCE_MM;
   for (let i = 0; i < room.corners.length; i++) {

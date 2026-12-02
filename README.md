@@ -61,6 +61,30 @@ URL. No environment variables are needed.
    straight wall (between two added corners) comes out square, as a bay
    or a niche, and goes again when it is dragged back into line. `Alt`
    leaves the grid out of it.
+   **Curved walls**: a wall can be an arc instead of a straight line —
+   mostly an open side, where a shop front follows a curve. Select the
+   wall and drag the round knob at its middle out of the room or into
+   it (in steps of 50 mm; `Alt` for any), or type its **Bow** in the
+   panel: how far its middle lies from the straight line between its
+   corners, with a minus for into the room. It is an arc of a circle
+   through both corners, a half circle at most; the panel says how long
+   the wall is along the curve and the circle's radius. A double-click
+   on the knob (or **Make it straight**) takes the curve away. The
+   floor follows the curve — in the plan, the floor area, the 3D view
+   (a solid curved wall stands as short straight pieces, each cut away
+   as the camera turns) and the PDF, whose plan gives both lengths
+   ("10.000 straight · 10.265 along the curve"). The layout check, the
+   distances and the automatic proposal work with the room's real
+   shape; wall units put against a curve stand on it where they are
+   put, turned the way it runs there. A curved wall takes no doors,
+   windows or wall points yet: add a corner either side of where one
+   goes (a double-click on a curved wall adds a corner *on* the curve,
+   and both stretches keep the curve) and straighten the stretch
+   between them. Corner angles and typed wall lengths are those of the
+   straight lines between corners. Kept as `curve` on the wall's
+   settings (`RoomPolygon.walls`); everything that works a room out
+   does so on `flatRoom(room)` (geometry/curve.ts), the room with its
+   curves as short straight walls.
    **Click a corner** to type its angle (the one
    inside the room): choose which of its two walls turns — it is marked
    on the plan — and it turns about the corner, its far end following

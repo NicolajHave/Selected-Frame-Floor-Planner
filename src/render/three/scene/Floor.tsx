@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { FloorZone, RoomPolygon } from '@/model/objects';
 import type { Point } from '@/model/geometry';
 import { cutOutConvex } from '@/geometry/clip';
+import { flatRoom } from '@/geometry/curve';
 import { zoneOutline, zoneSteps } from '@/lib/zones';
 import { DEFAULT_FLOOR_COLOR, roomFloor } from '@/lib/finishes';
 import { MM } from '../units';
@@ -22,9 +23,11 @@ import { useStage } from './stage';
  */
 export function Floor({ room, zones }: { room: RoomPolygon; zones?: FloorZone[] }) {
   const stage = useStage();
+  // The floor's outline, with the curves of its walls: the same list for as long as the room is the same.
+  const outline = flatRoom(room).corners;
   const geometry = useMemo(() => {
-    if (room.corners.length < 3) return null;
-    let pieces: Point[][] = [room.corners.map((c) => c.point)];
+    if (outline.length < 3) return null;
+    let pieces: Point[][] = [outline.map((c) => c.point)];
     for (const z of zones ?? []) {
       if (zoneSteps(z) >= 0) continue;
       const pit = zoneOutline(z);
@@ -38,7 +41,7 @@ export function Floor({ room, zones }: { room: RoomPolygon; zones?: FloorZone[] 
     // spans y ∈ [-20 mm, 0] with its top face exactly at y = 0.
     geo.rotateX(Math.PI / 2);
     return geo;
-  }, [room.corners, zones]);
+  }, [outline, zones]);
 
   const drawing = !!stage?.frontLight;
   const floor = roomFloor(room);
