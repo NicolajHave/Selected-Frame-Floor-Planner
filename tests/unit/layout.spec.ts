@@ -228,3 +228,20 @@ test('a typed distance says how far to move: towards what it measures to when it
   // Less than nothing is nothing: flush against it.
   expect(moveForDistance(side('left'), -50)).toEqual({ dx: -2440, dy: 0 });
 });
+
+test('a side something stands right up against has no distance, and the other sides are not measured along its edge', () => {
+  // Two racks back to back, as the proposal stands them: b touches a's lower side along all of it.
+  const a = item('a', 3000, 3000, 1310, 500);
+  const b = item('b', 3000, 3500, 1310, 500);
+  const left = item('left', 1000, 3000, 1000, 500);
+  const sidesOf = (moved: InventoryItem) =>
+    Object.fromEntries(clearanceGuides(project([moved, b, left]), footprint(moved), 'a').map((g) => [g.side, Math.round(g.distance)]));
+  // Nothing down: not b's depth, as if the distance were to its far side. Left is to the neighbour there, right and up to the walls.
+  expect(sidesOf(a)).toEqual({ left: 3000 - 655 - 1500, right: 10000 - 60 - 3655, up: 3000 - 250 - 60 });
+  // Moved 400 along its partner, it still touches it — and the distance to the left is to the neighbour, 400 more, not to the partner's end.
+  expect(sidesOf({ ...a, position: P(3400, 3000) })).toEqual({ left: 3400 - 655 - 1500, right: 10000 - 60 - 4055, up: 3000 - 250 - 60 });
+  // A hand's width off it, the distance down is that.
+  expect(sidesOf({ ...a, position: P(3000, 2900) }).down).toBe(100);
+  // Standing in it, there is none either.
+  expect(sidesOf({ ...a, position: P(3000, 3100) }).down).toBeUndefined();
+});
