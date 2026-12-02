@@ -23,6 +23,14 @@ interface Box {
 
 const mark = (name: string) => document.querySelector<HTMLElement>(`[data-tour="${name}"]`);
 
+/** Inputs that are not typed in: a key pressed on one of them is still the tour's. */
+const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'color', 'file', 'submit', 'reset', 'image']);
+/** Whether a key press is typing in a text field. */
+function typingIn(target: EventTarget | null): boolean {
+  if (target instanceof HTMLInputElement) return !NOT_TEXT.has(target.type);
+  return target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
+}
+
 /** The part of the screen a step lights up: the box round all its marks that are there to see. */
 function lit(targets: string[] | undefined): Box | null {
   const rects = (targets ?? [])
@@ -125,7 +133,9 @@ export function Tour() {
   useEffect(() => {
     if (at === null) return;
     const on = (e: KeyboardEvent) => {
-      const { next, back, end } = useTour.getState();
+      const { at, next, back, end } = useTour.getState();
+      // Typing in a field the step has handed over (a distance on the plan): the keys are the field's, Enter and Esc too.
+      if (at !== null && TOUR_STEPS[at]?.hands && typingIn(e.target)) return;
       const k = e.key;
       if (k === 'Escape') end();
       else if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') next();

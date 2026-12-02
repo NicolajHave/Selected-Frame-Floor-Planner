@@ -113,6 +113,49 @@ test('going back shows the shop as it was; nothing under the shade can be used; 
   await expect(card(page)).toHaveCount(0);
 });
 
+test('in the step about exact placing a distance is typed as anywhere else: Enter sets it, the arrow keys stay in the field', async ({ page }) => {
+  const errors = trackErrors(page);
+  await openTour(page);
+  const step = TOUR_STEPS.findIndex((s) => s.fixture);
+  for (let n = 0; n < step; n++) await page.keyboard.press('ArrowRight');
+  const here = `${step + 1} of ${TOUR_STEPS.length}`;
+  await expect(count(page)).toHaveText(here);
+  const guide = (side: string) => page.locator(`[data-guide="${side}"]`);
+  // The rack stands back to back with another: there is no distance on that side, and the others are to its real neighbours.
+  await expect(guide('right')).toContainText('900');
+  await expect(guide('left')).toContainText('900');
+  await expect(guide('down')).toHaveCount(0);
+
+  await guide('right').locator('[data-dimension-field]').click();
+  const field = page.getByTestId('guide-field');
+  await expect(field).toBeFocused();
+  // Keys that would turn the tour's pages are the field's now: the arrows move in the number, the space bar types.
+  await page.keyboard.type('500');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Space');
+  await expect(field).toHaveValue('500 ');
+  await expect(count(page)).toHaveText(here);
+  await page.keyboard.press('Enter');
+  // Enter sets it: 400 nearer the neighbour on the right, 400 further from the one on the left.
+  await expect(field).toHaveCount(0);
+  await expect(guide('right')).toContainText('500');
+  await expect(guide('left')).toContainText('1300');
+  await expect(count(page)).toHaveText(here);
+
+  // Esc in the field leaves the field, not the tour.
+  await guide('left').locator('[data-dimension-field]').click();
+  await page.keyboard.type('200');
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(guide('left')).toContainText('1300');
+  await expect(card(page)).toBeVisible();
+  // Out of the field the arrows turn the pages again.
+  await page.keyboard.press('ArrowRight');
+  await expect(count(page)).toHaveText(`${step + 2} of ${TOUR_STEPS.length}`);
+  expect(errors).toEqual([]);
+});
+
 test('the tour is opened from the File menu, and one\'s own plan is as it was afterwards', async ({ page }) => {
   // Every step of the tour, the demo shop in 3D twice, then back to the planner: more than half a minute where 3D is drawn in software.
   test.slow();

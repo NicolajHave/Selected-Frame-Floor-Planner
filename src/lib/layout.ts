@@ -305,21 +305,23 @@ const SIDES: readonly GuideSide[] = ['right', 'left', 'down', 'up'];
 /** Guides longer than this are clutter, not information. */
 const MAX_GUIDE = 15000;
 
+/** How far in from a face's ends (mm) its outermost rays start: beside what stands flush with the face's end, not along its edge. */
+const INSET = 2;
+
 /**
  * Distance from an object's outline to the nearest wall face or other floor
  * object straight left, right, up and down on the plan. Rays start at the
  * outline's corners and edge midpoints that face each direction; the
  * shortest hit per direction becomes a guide.
+ *
+ * A side something stands right up against has no distance: there is no
+ * guide for it, rather than one to whatever comes after.
  */
 export function clearanceGuides(project: Project, outline: Polygon, excludeId: string): Guide[] {
   const room = project.room;
   const inner = room ? innerOutline(room) : null;
-  const segments: [Point, Point][] = [
-    ...(inner ? edges(inner) : []),
-    ...floorObstacles(project)
-      .filter((o) => o.id !== excludeId)
-      .flatMap((o) => edges(o.outline)),
-  ];
+  const others = floorObstacles(project).filter((o) => o.id !== excludeId);
+  const segments: [Point, Point][] = [...(inner ? edges(inner) : []), ...others.flatMap((o) => edges(o.outline))];
   if (segments.length === 0) return [];
 
   const sides = edges(outline);
@@ -327,14 +329,26 @@ export function clearanceGuides(project: Project, outline: Polygon, excludeId: s
   for (const [k, [dx, dy]] of DIRECTIONS.entries()) {
     const side = SIDES[k]!;
     const extreme = Math.max(...outline.map((p) => p.x * dx + p.y * dy));
+    const out = (p: Point) => p.x * dx + p.y * dy;
+    const leads = (p: Point) => extreme - out(p) < 1;
     // Origins: points on the outline's leading face in this direction.
     const origins: Point[] = [];
-    for (const [a, b] of sides) {
-      const m = mid(a, b);
-      for (const p of [a, m, b]) {
-        if (extreme - (p.x * dx + p.y * dy) < 1) origins.push(p);
-      }
+    // An edge that faces squarely this way: the distance is the same from all of it.
+    const square = sides.filter(([a, b]) => leads(a) && leads(b) && Math.abs(out(a) - out(b)) < 1e-6);
+    for (const [a, b] of square) {
+      // From just inside its ends, and its middle: its corners themselves are on the neighbouring edges' lines.
+      const len = dist(a, b);
+      const f = len > 0 ? Math.min(INSET, len / 4) / len : 0;
+      origins.push(pt(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f), mid(a, b), pt(b.x + (a.x - b.x) * f, b.y + (a.y - b.y) * f));
     }
+    const corner = (p: Point) => square.some(([a, b]) => p === a || p === b);
+    for (const edge of sides) {
+      if (square.includes(edge)) continue;
+      const [a, b] = edge;
+      for (const p of [a, mid(a, b), b]) if (leads(p) && !corner(p)) origins.push(p);
+    }
+    // Something stands against this side (or in it): a millimetre out from the face is inside it.
+    if (origins.some((o) => others.some((x) => pointInPolygon(pt(o.x + dx, o.y + dy), x.outline)))) continue;
     let best: Guide | null = null;
     for (const o of origins) {
       const t = rayHit(o, dx, dy, segments);
