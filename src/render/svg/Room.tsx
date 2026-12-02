@@ -6,6 +6,7 @@ import { pxStroke } from './viewport';
 import { signedArea } from '@/geometry/polygon';
 import { cornerArc, type Turn } from '@/geometry/corners';
 import type { Corner } from '@/model/geometry';
+import { roomOutline, wallCurve, wallMiddle, wallPath } from '@/geometry/curve';
 
 /** The colour of a wall that is pointed out on the plan. */
 const MARK = '#B45309';
@@ -36,6 +37,12 @@ interface Props {
   onDoubleClickEdge?: (afterCornerId: string, e: React.MouseEvent<SVGElement>) => void;
   onPointerDownCorner: (cornerId: string, e: React.PointerEvent<SVGElement>) => void;
   onPointerDownRoom: (e: React.PointerEvent<SVGElement>) => void;
+  /** The handle in the middle of the selected wall, to drag it into a curve; left out when the wall can't be changed. */
+  onPointerDownCurve?: (afterCornerId: string, e: React.PointerEvent<SVGElement>) => void;
+  /** A double-click on that handle: straight again. */
+  onStraighten?: (afterCornerId: string) => void;
+  /** What lies on the floor under the walls (the floor zones): drawn over the room's fill, under its walls and corners. */
+  children?: React.ReactNode;
 }
 
 export function Room({
@@ -51,6 +58,9 @@ export function Room({
   onDoubleClickEdge,
   onPointerDownCorner,
   onPointerDownRoom,
+  onPointerDownCurve,
+  onStraighten,
+  children,
 }: Props) {
   const { corners, closed } = room;
   if (corners.length === 0) return null;
@@ -67,7 +77,8 @@ export function Room({
   const badgeShift = pxStroke(view, 44);
   const inward = signedArea(corners.map((c) => c.point)) >= 0 ? 1 : -1;
 
-  const polyPoints = corners.map((c) => `${c.point.x},${c.point.y}`).join(' ');
+  // The floor, with the curves of its walls.
+  const polyPoints = (closed ? roomOutline(room) : corners.map((c) => c.point)).map((p) => `${p.x},${p.y}`).join(' ');
 
   // A selected corner with an angle: the wall that turns when the angle is typed.
   const n = corners.length;
@@ -86,6 +97,12 @@ export function Room({
     x2: number;
     y2: number;
     transparent: boolean;
+    /** The wall as a path: an arc for a curved wall. */
+    d: string;
+    /** Its middle: of the arc for a curved wall. */
+    mx: number;
+    my: number;
+    curve: number;
   }[] = [];
   const last = closed ? corners.length : corners.length - 1;
   for (let i = 0; i < last; i++) {
@@ -99,6 +116,10 @@ export function Room({
       x2: b.point.x,
       y2: b.point.y,
       transparent: !!room.walls?.[a.id]?.transparent,
+      d: wallPath(room, i),
+      mx: wallMiddle(room, i)?.x ?? (a.point.x + b.point.x) / 2,
+      my: wallMiddle(room, i)?.y ?? (a.point.y + b.point.y) / 2,
+      curve: wallCurve(room, i),
     });
   }
 
@@ -115,19 +136,20 @@ export function Room({
         />
       )}
 
+      {children}
+
       {/* Walls */}
       {edges.map((e) => (
         <g key={`${e.fromId}-${e.toId}`}>
           {/* Wide invisible hit target for inserting points on edge */}
-          <line
-            x1={e.x1}
-            y1={e.y1}
-            x2={e.x2}
-            y2={e.y2}
+          <path
+            d={e.d}
+            fill="none"
             stroke="transparent"
             strokeWidth={edgeHit}
             style={{ cursor: slidable ? slideCursor(e.x2 - e.x1, e.y2 - e.y1) : 'pointer' }}
             data-wall={e.fromId}
+            data-curved={e.curve ? '' : undefined}
             onPointerDown={(ev) => onPointerDownEdge(e.fromId, ev)}
             onDoubleClick={(ev) => onDoubleClickEdge?.(e.fromId, ev)}
           >
@@ -136,13 +158,11 @@ export function Room({
                 ? 'Click to select the wall · drag to move it in or out · double-click to add a corner'
                 : 'Click to select the wall · double-click to add a corner'}
             </title>
-          </line>
+          </path>
           {selectedKind === 'wall' && selectedId === e.fromId && (
-            <line
-              x1={e.x1}
-              y1={e.y1}
-              x2={e.x2}
-              y2={e.y2}
+            <path
+              d={e.d}
+              fill="none"
               stroke="var(--selection)"
               strokeOpacity={0.35}
               strokeWidth={pxStroke(view, 8)}
@@ -150,11 +170,9 @@ export function Room({
               pointerEvents="none"
             />
           )}
-          <line
-            x1={e.x1}
-            y1={e.y1}
-            x2={e.x2}
-            y2={e.y2}
+          <path
+            d={e.d}
+            fill="none"
             stroke={selectedKind === 'wall' && selectedId === e.fromId ? 'var(--selection)' : 'var(--wall-stroke)'}
             strokeWidth={stroke}
             strokeLinecap="square"
@@ -169,11 +187,9 @@ export function Room({
       {turning && <TurnMarks corners={corners} closed={closed} index={turning.corner} turn={turning.turn} view={view} />}
 
       {highlightedWall != null && edges[highlightedWall] && (
-        <line
-          x1={edges[highlightedWall].x1}
-          y1={edges[highlightedWall].y1}
-          x2={edges[highlightedWall].x2}
-          y2={edges[highlightedWall].y2}
+        <path
+          d={edges[highlightedWall].d}
+          fill="none"
           stroke={MARK}
           strokeWidth={pxStroke(view, 5)}
           strokeLinecap="round"
@@ -188,8 +204,8 @@ export function Room({
           const nx = (inward * -(e.y2 - e.y1)) / len;
           const ny = (inward * (e.x2 - e.x1)) / len;
           const shift = Math.min(badgeShift, len / 4);
-          const cx = (e.x1 + e.x2) / 2 + nx * badgeInset + ((e.x2 - e.x1) / len) * shift;
-          const cy = (e.y1 + e.y2) / 2 + ny * badgeInset + ((e.y2 - e.y1) / len) * shift;
+          const cx = e.mx + nx * badgeInset + ((e.x2 - e.x1) / len) * shift;
+          const cy = e.my + ny * badgeInset + ((e.y2 - e.y1) / len) * shift;
           const hot = i === highlightedWall || i === turning?.wall;
           return (
             <g key={`n-${e.fromId}`} pointerEvents="none" data-wall-number={i + 1}>
@@ -213,6 +229,46 @@ export function Room({
             </g>
           );
         })}
+
+      {/*
+        The selected wall's curve: a knob just inside the room from the wall's middle, on a short stem.
+        Off the wall itself, so that a press on the wall still moves the wall.
+      */}
+      {onPointerDownCurve &&
+        selectedKind === 'wall' &&
+        edges
+          .filter((e) => e.fromId === selectedId)
+          .map((e) => {
+            const len = Math.hypot(e.x2 - e.x1, e.y2 - e.y1) || 1;
+            const off = pxStroke(view, 22);
+            const kx = e.mx + ((inward * -(e.y2 - e.y1)) / len) * off;
+            const ky = e.my + ((inward * (e.x2 - e.x1)) / len) * off;
+            return (
+              <g key={`curve-${e.fromId}`} data-curve-handle={e.fromId}>
+                <line x1={e.mx} y1={e.my} x2={kx} y2={ky} stroke="var(--selection)" strokeWidth={pxStroke(view, 1)} pointerEvents="none" />
+                <circle
+                  cx={kx}
+                  cy={ky}
+                  r={pxStroke(view, 6)}
+                  fill={e.curve ? 'var(--selection)' : '#ffffff'}
+                  stroke="var(--selection)"
+                  strokeWidth={handleStroke}
+                  style={{ cursor: 'grab' }}
+                  onPointerDown={(ev) => onPointerDownCurve(e.fromId, ev)}
+                  onDoubleClick={(ev) => {
+                    ev.stopPropagation();
+                    onStraighten?.(e.fromId);
+                  }}
+                >
+                  <title>
+                    {e.curve
+                      ? 'Drag to change the curve · double-click to make the wall straight again'
+                      : 'Drag across the wall to bow it into a curve'}
+                  </title>
+                </circle>
+              </g>
+            );
+          })}
 
       {/* Corner handles */}
       {corners.map((c) => {

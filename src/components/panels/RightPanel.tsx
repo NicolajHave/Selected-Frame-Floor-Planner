@@ -11,6 +11,7 @@ import { OpeningProperties } from './OpeningProperties';
 import { WallProperties } from './WallProperties';
 import { ElectricalProperties } from './ElectricalProperties';
 import { NoteProperties } from './NoteProperties';
+import { ZoneProperties } from './ZoneProperties';
 import { LockIcon } from '../ui/LockIcon';
 
 export function RightPanel() {
@@ -29,11 +30,12 @@ export function RightPanel() {
     case 'wall':      return <LayoutGate><WallProperties cornerId={selection.id} /></LayoutGate>;
     case 'electrical': return <ElectricalProperties id={selection.id} />;
     case 'note':      return <><GroupNote sel={selection} /><NoteProperties key={selection.id} id={selection.id} /></>;
+    case 'zone':      return <LayoutGate><ZoneProperties id={selection.id} /></LayoutGate>;
     default:          return <EmptySelection />;
   }
 }
 
-/** Walls, corners, doors, windows and pillars: read-only while the floor layout is locked. */
+/** Walls, corners, doors, windows, pillars and floor zones: read-only while the floor layout is locked. */
 function LayoutGate({ children }: { children: React.ReactNode }) {
   const locked = usePlannerStore((s) => !!s.project.layoutLocked);
   const setLayoutLocked = usePlannerStore((s) => s.setLayoutLocked);

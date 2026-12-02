@@ -6,7 +6,8 @@ import { useLoader } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { hasSurroundings, withoutSurroundings } from './surroundings';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import type { InventoryItem } from '@/model/objects';
+import type { FloorZone, InventoryItem, RoomPolygon } from '@/model/objects';
+import { floorHeightAt } from '@/lib/zones';
 import { findAsset } from '@/lib/assetCatalog';
 import { useShallow } from 'zustand/react/shallow';
 import { selectedMembers, usePlannerStore } from '@/store/plannerStore';
@@ -17,7 +18,8 @@ import { useSceneMode } from './mode';
 import { SIDED, rackSlots } from '@/lib/racks';
 import { placeAccessories } from '@/lib/accessories';
 
-export function InventoryMeshes({ items }: { items: InventoryItem[] }) {
+/** `zones`, `room`: a fixture on a raised or lowered floor zone stands at that floor's height. */
+export function InventoryMeshes({ items, zones, room }: { items: InventoryItem[]; zones?: FloorZone[]; room?: RoomPolygon | null }) {
   // Everything selected shows its box: one fixture, several, or a group.
   const selected = usePlannerStore(
     useShallow((s) => selectedMembers(s).filter((m) => m.kind === 'inventory').map((m) => m.id)),
@@ -25,13 +27,13 @@ export function InventoryMeshes({ items }: { items: InventoryItem[] }) {
   return (
     <group>
       {items.map((item) => (
-        <InventoryMesh key={item.id} item={item} selected={selected.includes(item.id)} />
+        <InventoryMesh key={item.id} item={item} selected={selected.includes(item.id)} lift={floorHeightAt(zones, room, item.position)} />
       ))}
     </group>
   );
 }
 
-function InventoryMesh({ item, selected }: { item: InventoryItem; selected: boolean }) {
+function InventoryMesh({ item, selected, lift }: { item: InventoryItem; selected: boolean; lift: number }) {
   const asset = findAsset(item.assetRef);
   const moveInventory = usePlannerStore((s) => s.moveInventory);
   const handlers = useFloorDrag('inventory', item.id, item.position, (p, free) =>
@@ -39,7 +41,7 @@ function InventoryMesh({ item, selected }: { item: InventoryItem; selected: bool
   );
   const interactive = useSceneMode() === 'interactive';
 
-  const elevation = (asset?.mountHeight ?? 0) * MM;
+  const elevation = ((asset?.mountHeight ?? 0) + lift) * MM;
   const position: [number, number, number] = [item.position.x * MM, elevation, item.position.y * MM];
   const rotation: [number, number, number] = [0, -item.rotation, 0];
 

@@ -3,6 +3,7 @@ import type { Project } from '@/model/project';
 import { rectCorners } from '@/geometry/transform';
 import { pointInPolygon } from '@/geometry/footprint';
 import { nearestWall } from '@/geometry/openings';
+import { roomOutline } from '@/geometry/curve';
 
 /** What a right-click on the plan is about. */
 export type PlanHit =
@@ -33,7 +34,7 @@ export function planHit(project: Project, p: Point, reach: number, dom: { note?:
     if (w && w.distance <= Math.max(room.wallThickness / 2, reach)) {
       return { kind: 'wall', index: w.index, cornerId: w.cornerId, along: w.along };
     }
-    if (room.closed && pointInPolygon(p, room.corners.map((c) => c.point))) return { kind: 'floor' };
+    if (room.closed && pointInPolygon(p, roomOutline(room))) return { kind: 'floor' };
   }
   return { kind: 'outside' };
 }

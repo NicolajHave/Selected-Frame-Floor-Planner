@@ -5,6 +5,7 @@ import type { RoomPolygon } from '@/model/objects';
 import type { Mm } from '@/model/units';
 import type { Polygon } from '@/geometry/footprint';
 import { innerOutline } from '@/lib/layout';
+import { roomOutline } from '@/geometry/curve';
 import { allowed, type WalkPose } from '@/lib/walk';
 
 /** Longest side of the map, px. */
@@ -35,7 +36,7 @@ export function WalkMap({
   const svg = useRef<SVGSVGElement | null>(null);
   const outline = useMemo(() => innerOutline(room) ?? room.corners.map((c) => c.point), [room]);
   const frame = useMemo(() => {
-    const pts = room.corners.map((c) => c.point);
+    const pts = roomOutline(room);
     const minX = Math.min(...pts.map((p) => p.x));
     const minY = Math.min(...pts.map((p) => p.y));
     const w = Math.max(...pts.map((p) => p.x)) - minX || 1;

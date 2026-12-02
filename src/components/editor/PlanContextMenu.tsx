@@ -12,6 +12,7 @@ import { groupOf, wholeGroup } from '@/lib/group';
 import { itemMount } from '@/lib/racks';
 import { centreOnWallMove } from '@/lib/wallCentre';
 import { wallFrame } from '@/geometry/openings';
+import { isCurved } from '@/geometry/curve';
 
 const QUARTER_TURN = Math.PI / 2;
 
@@ -182,7 +183,8 @@ function menuFor(hit: PlanHit, world: Point): Item[][] {
 
   if (hit.kind === 'wall') {
     const room = s.project.room!;
-    const w = wallFrame(room, hit.index);
+    // On a curved wall `along` is along the curve: the click itself is where it was meant.
+    const w = isCurved(room, hit.index) ? null : wallFrame(room, hit.index);
     const onWall: Point = w
       ? { x: (w.a.x + w.ux * hit.along) as Mm, y: (w.a.y + w.uy * hit.along) as Mm }
       : world;

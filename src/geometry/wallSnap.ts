@@ -2,6 +2,7 @@ import type { Point } from '@/model/geometry';
 import type { RoomPolygon } from '@/model/objects';
 import type { Mm, Radians } from '@/model/units';
 import { signedArea } from './polygon';
+import { flatRoom } from './curve';
 
 export interface WallSnapResult {
   position: Point;
@@ -20,7 +21,9 @@ const SNAP_REACH = 500;
  * wallThickness / 2 inside the edge. Returns null when the room is not
  * closed or no wall is within reach of `p`.
  */
-export function snapToWall(room: RoomPolygon, p: Point, depth: number): WallSnapResult | null {
+export function snapToWall(real: RoomPolygon, p: Point, depth: number): WallSnapResult | null {
+  // Against a curved wall it stands on the short straight wall nearest it (`edgeIndex` is that wall's, in the flattened room).
+  const room = flatRoom(real);
   if (!room.closed || room.corners.length < 3) return null;
 
   const pts = room.corners.map((c) => c.point);

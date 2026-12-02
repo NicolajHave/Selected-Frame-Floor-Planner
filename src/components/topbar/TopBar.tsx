@@ -18,7 +18,7 @@ import type { CloudUser } from '@/lib/cloud/useCloudUser';
 /**
  * How far the bar has folded to fit the window. Nothing is ever cut off:
  * 1 tightens the spacing, 2 shortens the lock and the 2D/3D switch,
- * 3 folds "+ Pillar / + Wall / + Box / + Note" and the cloud buttons into menus,
+ * 3 folds "+ Pillar / + Wall / + Zone / + Box / + Note" and the cloud buttons into menus,
  * 4 folds every tool into one menu and drops the plan name (it is in the
  * right panel too), 5 lets the bar wrap onto a second row.
  */
@@ -131,6 +131,17 @@ export function TopBar({ getViewportSize, user, authReady }: Props) {
       active: tool === 'add-partition',
       disabled: is3d || layoutLocked,
       run: () => setTool(tool === 'add-partition' ? 'select' : 'add-partition'),
+      add: true,
+    },
+    {
+      id: 'add-zone',
+      label: '+ Zone',
+      title: layoutLocked
+        ? lockedTitle
+        : 'Floor zone: drag out a part of the floor that is some steps up or down, in another floor, or a walkway',
+      active: tool === 'add-zone',
+      disabled: is3d || layoutLocked,
+      run: () => setTool(tool === 'add-zone' ? 'select' : 'add-zone'),
       add: true,
     },
     {

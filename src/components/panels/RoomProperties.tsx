@@ -1,6 +1,7 @@
 'use client';
 
 import { usePlannerStore } from '@/store/plannerStore';
+import { hasCurves, isCurved } from '@/geometry/curve';
 import { useDerivedMetrics } from '@/store/selectors';
 import { mm, formatArea, formatLength } from '@/model/units';
 import { Section } from '../ui/Section';
@@ -17,7 +18,7 @@ export function RoomProperties() {
   const metrics = useDerivedMetrics();
   if (!room) return null;
 
-  const totalWalls = metrics?.wallLengths.reduce((a, b) => a + b, 0) ?? 0;
+  const totalWalls = metrics?.wallRuns.reduce((a, b) => a + b, 0) ?? 0;
 
   return (
     <div className="flex h-full flex-col">
@@ -37,6 +38,7 @@ export function RoomProperties() {
           <Section title="Walls">
             <p className="text-[11px] leading-relaxed text-ink-500">
               Type exact lengths. The room keeps its shape: the opposite parallel wall adjusts.
+              {hasCurves(room) && ' A curved wall is measured straight between its corners here; click the wall for its curve.'}
             </p>
             <div className="grid grid-cols-2 gap-3" onMouseLeave={() => setHighlightedWall(null)}>
               {metrics.wallLengths.map((len, i) => (
@@ -47,7 +49,8 @@ export function RoomProperties() {
                   onBlur={() => setHighlightedWall(null)}
                 >
                   <NumberField
-                    label={`Wall ${i + 1}`}
+                    // A curved wall's length here is the straight one between its corners.
+                    label={isCurved(room, i) ? `Wall ${i + 1} · curved` : `Wall ${i + 1}`}
                     unit="mm"
                     value={len}
                     step={10}

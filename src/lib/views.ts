@@ -3,8 +3,10 @@ import type { Point } from '@/model/geometry';
 import { rectCorners } from '@/geometry/transform';
 import { wallFrame } from '@/geometry/openings';
 import { findAsset } from './assetCatalog';
+import { floorHeightAt, zoneLevel, zoneOutline } from './zones';
 import { itemMount } from './racks';
 import { tallestWall, wallHeightOf, wallStyle } from '@/geometry/wallStyle';
+import { roomOutline, wallCurve, wallMiddle } from '@/geometry/curve';
 
 /** A camera for one picture, in scene metres (x, y up, z). */
 export type ShotSpec =
@@ -63,7 +65,7 @@ const M = 0.001;
 /** Everything that has to be in the pictures, in plan mm. */
 function extent(project: Project) {
   const pts: Point[] = [
-    ...(project.room?.corners.map((c) => c.point) ?? []),
+    ...(project.room ? roomOutline(project.room) : []),
     ...project.inventory.flatMap((i) => rectCorners(i.position, i.size, i.rotation)),
     ...project.pillars.flatMap((p) => rectCorners(p.position, p.size, p.rotation)),
   ];
@@ -72,7 +74,8 @@ function extent(project: Project) {
   const ys = pts.map((p) => p.y);
   const tallest = Math.max(
     project.room ? tallestWall(project.room) : 0,
-    ...project.inventory.map((i) => (findAsset(i.assetRef)?.mountHeight ?? 0) + i.size.height),
+    // What stands on a raised floor zone reaches that much higher.
+    ...project.inventory.map((i) => (findAsset(i.assetRef)?.mountHeight ?? 0) + i.size.height + floorHeightAt(project.zones, project.room, i.position)),
     ...project.pillars.map((p) => p.size.height),
   );
   return {
@@ -194,8 +197,10 @@ export function elevationShots(project: Project, aspect: number): ElevationSpec[
     const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
     const depthOf = (p: Point) => (p.x - mid.x) * w.nx + (p.y - mid.y) * w.ny;
     // The viewer stands beyond everything in front of the wall, so nothing is cut through.
-    const depth = Math.max(...room.corners.map((c) => depthOf(c.point)), ...things.flatMap((t) => t.outline.map(depthOf)));
+    const depth = Math.max(...roomOutline(room).map(depthOf), ...things.flatMap((t) => t.outline.map(depthOf)));
     const camDist = Math.max(2000, depth + 1000);
+    // A wall that bows out of the room lies that much further off.
+    const bow = Math.max(0, wallCurve(room, i));
     const frustumMm = fitAspect(
       { left: -w.length / 2 - 500, right: w.length / 2 + 500, bottom: -250, top: H + 350 },
       aspect,
@@ -237,7 +242,7 @@ export function elevationShots(project: Project, aspect: number): ElevationSpec[
         },
         near: 0.05,
         // Through the wall itself and what hangs on it.
-        far: (camDist + 1000) * M,
+        far: (camDist + 1000 + bow) * M,
       },
     });
   });
@@ -284,7 +289,7 @@ export function wallLabels(project: Project, shot: ShotSpec, aspect: number): Pi
   room.corners.forEach((_, i) => {
     const w = wallFrame(room, i);
     if (!w || w.length < 1000) return;
-    const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+    const mid = wallMiddle(room, i) ?? { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
     // Cut away (or an open side): the camera is on the wall's outside.
     const outside = (shot.position[0] / M - mid.x) * -w.nx + (shot.position[2] / M - mid.y) * -w.ny > 0;
     const shown = !outside && !wallStyle(room, i).transparent;
@@ -315,8 +320,14 @@ export function wallHeights(project: Project, i: number): number[] {
   };
   for (const it of project.inventory) {
     const asset = findAsset(it.assetRef);
-    const bottom = asset?.mountHeight ?? 0;
-    consider(rectCorners(it.position, it.size, it.rotation), bottom, bottom + it.size.height, bottom > 0);
+    // On a raised or lowered floor zone it stands (or hangs) that much higher or lower.
+    const lift = floorHeightAt(project.zones, room, it.position);
+    const bottom = (asset?.mountHeight ?? 0) + lift;
+    consider(rectCorners(it.position, it.size, it.rotation), bottom, bottom + it.size.height, (asset?.mountHeight ?? 0) > 0);
+  }
+  // A raised floor at the wall: its level.
+  for (const z of project.zones ?? []) {
+    if (zoneLevel(z) > 0) consider(zoneOutline(z), 0, zoneLevel(z), false);
   }
   for (const p of project.pillars) consider(rectCorners(p.position, p.size, p.rotation), 0, p.size.height, false);
   for (const e of project.electrical ?? []) {

@@ -14,6 +14,7 @@ import type {
   RoomFinish,
   Pillar,
   InventoryItem,
+  FloorZone,
   Accessory,
   Opening,
   OpeningKind,
@@ -68,6 +69,8 @@ import { batchedLocalStorage } from '@/lib/autosaveStorage';
 import { outset } from '@/lib/wallTrace';
 import { FRONT_HANG, TRAY_3X3, TRAY_3X5, accessoryFits, accessoryHosts, freeShelf, frontHangAt, hangBars, roomFor } from '@/lib/accessories';
 import { LAYOUT_LOCKED_MESSAGE, isLayoutKind, isLocked, itemLockedMessage } from '@/lib/locks';
+import { MIN_ZONE, resizedZone, type ZoneHandle } from '@/lib/zones';
+import { isCurved, wallArc, wallCurve } from '@/geometry/curve';
 import type { CloudProject, CloudRole, SaveResult, SharedProject } from '@/lib/cloud/api';
 
 export type Tool =
@@ -76,6 +79,8 @@ export type Tool =
   /** Drag out a rectangular room. */
   | 'draw-rect'
   | 'add-pillar'
+  /** Drag out a floor zone: a raised or lowered floor, another floor, a walkway. */
+  | 'add-zone'
   /** Click where an interior wall starts, then where it ends. */
   | 'add-partition'
   | 'add-inventory'
@@ -325,13 +330,18 @@ interface PlannerState {
   deleteCorner: (cornerId: string) => void;
   updateRoomMeta: (patch: Partial<Pick<RoomPolygon, 'wallThickness' | 'wallHeight'>>) => void;
   /** Wall `index`: its own height (null = the room's) and whether it is see-through. */
-  updateWall: (index: number, patch: { height?: number | null; transparent?: boolean; color?: string | null }) => void;
+  updateWall: (index: number, patch: { height?: number | null; transparent?: boolean; color?: string | null; curve?: number | null }) => void;
   /** The room's floor (a kind and a tone, see lib/finishes); null for the planner's neutral floor. */
   setFloorFinish: (floor: FloorFinish | null) => void;
   /** The colour of the room's walls, `#rrggbb`; null for the planner's neutral walls. */
   setWallColor: (color: string | null) => void;
 
   // object actions
+  /** A floor zone from `a` to `b` on the plan; a click without a real drag puts one of a usual size there. */
+  addZone: (a: Point, b: Point) => void;
+  updateZone: (id: string, patch: Partial<Omit<FloorZone, 'id'>>) => void;
+  /** One of a zone's sides or corners dragged to `p`: the other sides stay where they are. */
+  resizeZone: (id: string, handle: ZoneHandle, p: Point) => void;
   addPillarAt: (p: Point) => void;
   addInventoryAt: (p: Point, opts?: PlaceOptions) => void;
   updatePillar: (id: string, patch: Partial<Pillar>) => void;
@@ -448,6 +458,10 @@ function makeProject(name = 'Untitled plan'): Project {
 }
 
 const metres = (n: number) => `${(n / 1000).toFixed(1)} m`;
+
+/** Said when a door, window or wall point is put on a curved wall. */
+const CURVED_WALL_MESSAGE =
+  'A curved wall takes no doors, windows or wall points yet. Add a corner either side of where it goes (double-click the wall) and straighten the stretch between them.';
 
 let noticeSeq = 0;
 
@@ -577,7 +591,8 @@ function pruneSelection(s: Draft<PlannerState>): void {
     (sel.kind === 'opening' && !!project.room?.openings.some((o) => o.id === sel.id)) ||
     (sel.kind === 'wall' && !!project.room?.corners.some((c) => c.id === sel.id)) ||
     (sel.kind === 'electrical' && !!project.electrical?.some((e) => e.id === sel.id)) ||
-    (sel.kind === 'note' && !!project.annotations?.some((n) => n.id === sel.id));
+    (sel.kind === 'note' && !!project.annotations?.some((n) => n.id === sel.id)) ||
+    (sel.kind === 'zone' && !!project.zones?.some((z) => z.id === sel.id));
   if (!exists) s.selection = null;
 }
 
@@ -721,7 +736,7 @@ export const usePlannerStore = create<PlannerState>()(
 
         setTool: (t) =>
           set((s) => {
-            if ((t === 'draw-room' || t === 'draw-rect' || t === 'add-pillar' || t === 'add-partition' || t === 'add-opening') && layoutBlocked(s)) return;
+            if ((t === 'draw-room' || t === 'draw-rect' || t === 'add-pillar' || t === 'add-zone' || t === 'add-partition' || t === 'add-opening') && layoutBlocked(s)) return;
             s.tool = t;
             // Tool change clears any in-progress selection that no longer applies.
             if (t !== 'select') s.selection = null;
@@ -833,7 +848,9 @@ export const usePlannerStore = create<PlannerState>()(
                   ? 'Draw and close the room first — doors and windows go in its walls.'
                   : where && !where.ok && where.reason === 'full'
                     ? `No room for a ${formatMm(t.width)} ${t.name.toLowerCase()} on wall ${where.index! + 1}. Move or narrow what is there, or pick another wall.`
-                    : `Click on a wall to place the ${t.name.toLowerCase()}.`,
+                    : where && !where.ok && where.reason === 'curved'
+                      ? CURVED_WALL_MESSAGE
+                      : `Click on a wall to place the ${t.name.toLowerCase()}.`,
               );
               return;
             }
@@ -851,6 +868,10 @@ export const usePlannerStore = create<PlannerState>()(
             const room = s.project.room;
             const w = room ? wallFrame(room, index) : null;
             if (!room || !w || layoutBlocked(s)) return;
+            if (isCurved(room, index)) {
+              s.notice = info(CURVED_WALL_MESSAGE);
+              return;
+            }
             const t = openingType(kind);
             const offset = fitOpening(room, index, t.width, w.length / 2);
             if (offset === null) {
@@ -904,7 +925,7 @@ export const usePlannerStore = create<PlannerState>()(
               index = current;
               want = onCurrent.along + grab;
             } else {
-              const hit = nearestWall(room, p);
+              const hit = nearestWall(room, p, 'straight');
               if (!hit) return;
               index = hit.index;
               want = hit.along;
@@ -1705,6 +1726,30 @@ export const usePlannerStore = create<PlannerState>()(
             if (!room || layoutBlocked(s)) return;
             const idx = room.corners.findIndex((c) => c.id === afterCornerId);
             if (idx < 0) return;
+            // On a curved wall the new corner lies on the curve, and both stretches stay on it: the wall keeps its shape.
+            const arc = wallArc(room as RoomPolygon, idx);
+            if (arc) {
+              const bow = wallCurve(room as RoomPolygon, idx);
+              const d = Math.hypot(p.x - arc.centre.x, p.y - arc.centre.y) || 1;
+              const on = {
+                x: (arc.centre.x + ((p.x - arc.centre.x) / d) * arc.radius) as Mm,
+                y: (arc.centre.y + ((p.y - arc.centre.y) / d) * arc.radius) as Mm,
+              };
+              // How far its middle is from the straight line, for a stretch of the same circle `chord` long.
+              const bowOf = (chord: number) => Math.sign(bow) * (arc.radius - Math.sqrt(Math.max(0, arc.radius ** 2 - (chord / 2) ** 2)));
+              const first = Math.hypot(on.x - arc.a.x, on.y - arc.a.y);
+              const second = Math.hypot(arc.b.x - on.x, arc.b.y - on.y);
+              if (first < 200 || second < 200) return;
+              record(s);
+              const id = newId('cor');
+              room.corners.splice(idx + 1, 0, { id, point: on });
+              const style = room.walls![afterCornerId]!;
+              room.walls![id] = { ...style, curve: mm(bowOf(second)) };
+              style.curve = mm(bowOf(first));
+              s.selection = { kind: 'corner', id };
+              touch(s.project);
+              return;
+            }
             record(s);
             const snapped = maybeSnap(s.view, p);
             const start = room.corners[idx]!.point;
@@ -1803,12 +1848,33 @@ export const usePlannerStore = create<PlannerState>()(
             const corner = room?.corners[index];
             if (!room || !corner || !wallFrame(room, index)) return;
             // A wall's colour is not part of the floor plan: the lock leaves it free.
-            const shapes = patch.height !== undefined || patch.transparent !== undefined;
+            const shapes = patch.height !== undefined || patch.transparent !== undefined || patch.curve !== undefined;
             if (shapes && layoutBlocked(s)) return;
             if (patch.color !== undefined && patch.color !== null && !isColor(patch.color)) return;
+            // A curve: never more than a half circle; and what is in or on the wall has to be off it first.
+            let curve: number | undefined;
+            if (patch.curve !== undefined) {
+              const w = wallFrame(room, index)!;
+              curve = Math.round(Math.max(-w.length / 2, Math.min(w.length / 2, Number(patch.curve) || 0)));
+              if (Math.abs(curve) < 5) curve = 0;
+              const held =
+                room.openings.some((o) => o.wallStartCornerId === corner.id) ||
+                !!s.project.electrical?.some((e) => e.wallStartCornerId === corner.id);
+              if (curve && held) {
+                s.notice = info(
+                  'Take the doors, windows and wall points off this wall before curving it — or add a corner either side of them (double-click the wall) and curve the stretches beside.',
+                );
+                return;
+              }
+              if (curve === (room.walls?.[corner.id]?.curve ?? 0)) return;
+            }
             record(s);
             const walls = (room.walls ??= {});
             const style = { ...walls[corner.id] };
+            if (curve !== undefined) {
+              if (curve) style.curve = mm(curve);
+              else delete style.curve;
+            }
             if (patch.height !== undefined) {
               if (patch.height === null || patch.height === room.wallHeight) delete style.height;
               else style.height = mm(patch.height);
@@ -1823,6 +1889,62 @@ export const usePlannerStore = create<PlannerState>()(
             }
             if (Object.keys(style).length) walls[corner.id] = style;
             else delete walls[corner.id];
+            touch(s.project);
+          }),
+
+        addZone: (a, b) =>
+          set((s) => {
+            if (layoutBlocked(s)) return;
+            let x0 = Math.min(a.x, b.x);
+            let x1 = Math.max(a.x, b.x);
+            let y0 = Math.min(a.y, b.y);
+            let y1 = Math.max(a.y, b.y);
+            // A click without a real drag: a zone of a usual size, there.
+            if (x1 - x0 < MIN_ZONE || y1 - y0 < MIN_ZONE) {
+              const c = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+              x0 = c.x - 1000;
+              x1 = c.x + 1000;
+              y0 = c.y - 1000;
+              y1 = c.y + 1000;
+            }
+            record(s);
+            const id = newId('zone');
+            (s.project.zones ??= []).push({
+              id,
+              position: { x: ((x0 + x1) / 2) as Mm, y: ((y0 + y1) / 2) as Mm },
+              size: { width: mm(x1 - x0), depth: mm(y1 - y0) },
+              rotation: rad(0),
+            });
+            s.selection = { kind: 'zone', id };
+            s.multi = [];
+            s.tool = 'select';
+            touch(s.project);
+          }),
+
+        updateZone: (id, patch) =>
+          set((s) => {
+            const z = s.project.zones?.find((x) => x.id === id);
+            if (!z || layoutBlocked(s)) return;
+            record(s);
+            for (const [key, value] of Object.entries(patch) as [keyof typeof patch, unknown][]) {
+              // Undefined takes a setting away: the zone is then as the shop's floor in that respect.
+              if (value === undefined) delete z[key];
+              else (z as Record<string, unknown>)[key] = value;
+            }
+            if (patch.size) z.size = { width: mm(Math.max(MIN_ZONE, patch.size.width)), depth: mm(Math.max(MIN_ZONE, patch.size.depth)) };
+            if (patch.position) z.position = { ...patch.position };
+            if (patch.rotation !== undefined) z.rotation = normalizeAngle(patch.rotation);
+            touch(s.project);
+          }),
+
+        resizeZone: (id, handle, p) =>
+          set((s) => {
+            const z = s.project.zones?.find((x) => x.id === id);
+            if (!z || layoutBlocked(s)) return;
+            record(s);
+            const next = resizedZone(z as FloorZone, handle, p);
+            z.position = next.position;
+            z.size = next.size;
             touch(s.project);
           }),
 
@@ -2038,6 +2160,14 @@ export const usePlannerStore = create<PlannerState>()(
               touch(s.project);
               return;
             }
+            if (sel.kind === 'zone') {
+              const z = s.project.zones?.find((x) => x.id === sel.id);
+              if (!z || layoutBlocked(s)) return;
+              record(s);
+              z.rotation = normalizeAngle(z.rotation + delta);
+              touch(s.project);
+              return;
+            }
             const target =
               sel.kind === 'pillar'
                 ? s.project.pillars.find((x) => x.id === sel.id)
@@ -2193,6 +2323,20 @@ export const usePlannerStore = create<PlannerState>()(
                 groupId: undefined,
               });
               s.selection = { kind: 'inventory', id };
+            } else if (sel.kind === 'zone') {
+              const orig = s.project.zones?.find((x) => x.id === sel.id);
+              if (!orig || layoutBlocked(s)) return;
+              record(s);
+              const id = newId('zone');
+              s.project.zones!.push({
+                ...orig,
+                id,
+                position: { x: (orig.position.x + offset) as Mm, y: (orig.position.y + offset) as Mm },
+                size: { ...orig.size },
+                ...(orig.stairs ? { stairs: [...orig.stairs] } : {}),
+                ...(orig.floor ? { floor: { ...orig.floor } } : {}),
+              });
+              s.selection = { kind: 'zone', id };
             } else {
               return;
             }
@@ -2250,6 +2394,11 @@ export const usePlannerStore = create<PlannerState>()(
               if (!s.project.annotations?.some((x) => x.id === sel.id)) return;
               record(s);
               s.project.annotations = s.project.annotations.filter((x) => x.id !== sel.id);
+            } else if (sel.kind === 'zone') {
+              if (!s.project.zones?.some((x) => x.id === sel.id) || layoutBlocked(s)) return;
+              record(s);
+              s.project.zones = s.project.zones.filter((x) => x.id !== sel.id);
+              if (!s.project.zones.length) delete s.project.zones;
             } else {
               return;
             }
@@ -2266,7 +2415,7 @@ export const usePlannerStore = create<PlannerState>()(
             if (locked) s.project.layoutLocked = true;
             else delete s.project.layoutLocked;
             // Put down anything that would change the layout.
-            if (locked && (s.tool === 'draw-room' || s.tool === 'add-pillar' || s.tool === 'add-partition' || s.tool === 'add-opening')) {
+            if (locked && (s.tool === 'draw-room' || s.tool === 'add-pillar' || s.tool === 'add-zone' || s.tool === 'add-partition' || s.tool === 'add-opening')) {
               s.tool = 'select';
               s.partitionStart = null;
               s.pendingOpening = null;

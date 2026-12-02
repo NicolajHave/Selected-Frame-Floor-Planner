@@ -13,7 +13,7 @@ export function EmptySelection() {
   const project = usePlannerStore((s) => s.project);
   const metrics = useDerivedMetrics();
 
-  const totalWalls = metrics?.wallLengths.reduce((a, b) => a + b, 0) ?? 0;
+  const totalWalls = metrics?.wallRuns.reduce((a, b) => a + b, 0) ?? 0;
 
   return (
     <div className="flex h-full flex-col">

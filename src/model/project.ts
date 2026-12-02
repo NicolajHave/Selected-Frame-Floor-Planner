@@ -1,5 +1,5 @@
 import type { Mm } from './units';
-import type { RoomPolygon, Pillar, InventoryItem, ElectricalPoint, PlanNote } from './objects';
+import type { RoomPolygon, Pillar, InventoryItem, ElectricalPoint, PlanNote, FloorZone } from './objects';
 import type { Point } from './geometry';
 
 /**
@@ -23,7 +23,9 @@ export interface ViewState {
  * exports and panels share one shape.
  */
 export interface DerivedMetrics {
-  wallLengths: number[];   // mm, in corner order
+  wallLengths: number[];   // mm, in corner order: between a wall's two corners
+  /** mm, in corner order: along each wall — longer than `wallLengths` for a curved wall. */
+  wallRuns: number[];
   cornerAngles: number[];  // degrees, in corner order
   area: number;            // mm²
 }
@@ -82,6 +84,8 @@ export interface Project {
   room: RoomPolygon | null;
   pillars: Pillar[];
   inventory: InventoryItem[];
+  /** Parts of the floor that are raised, lowered, in another floor, or a walkway; later ones lie over earlier ones. */
+  zones?: FloorZone[];
   underlay?: PlanUnderlay | null;
   /** Narrowest acceptable aisle, mm. Defaults to 900 when absent. */
   minAisle?: Mm;

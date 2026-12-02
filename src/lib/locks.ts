@@ -2,7 +2,7 @@ import type { Project } from '@/model/project';
 import type { SelectionKind } from '@/model/objects';
 
 /** What the floor-layout lock holds in place. */
-const LAYOUT_KINDS: readonly SelectionKind[] = ['corner', 'wall', 'room', 'opening', 'pillar'];
+const LAYOUT_KINDS: readonly SelectionKind[] = ['corner', 'wall', 'room', 'opening', 'pillar', 'zone'];
 
 export const isLayoutKind = (kind: SelectionKind) => LAYOUT_KINDS.includes(kind);
 

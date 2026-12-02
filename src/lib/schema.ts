@@ -2,6 +2,7 @@ import type { Project } from '@/model/project';
 import type { InventoryItem } from '@/model/objects';
 import { rackSize } from './racks';
 import { externalizeProject } from './assets';
+import { cleanZone } from './zones';
 
 export const CURRENT_SCHEMA = 1 as const;
 
@@ -40,6 +41,12 @@ export function migrate(payload: unknown): Project {
   // Rooms saved before doors and openings existed have no openings array.
   if (project.room && !Array.isArray(project.room.openings)) {
     project.room = { ...project.room, openings: [] };
+  }
+  // Floor zones: only what a zone may hold; a plan without any has no list.
+  if (project.zones !== undefined) {
+    const zones = Array.isArray(project.zones) ? project.zones.map(cleanZone).filter((z) => z !== null) : [];
+    if (zones.length) project.zones = zones;
+    else delete project.zones;
   }
   // The drawing is kept outside the plan (lib/assets): one saved inline,
   // as plans used to be, is taken into the store and replaced by a reference.

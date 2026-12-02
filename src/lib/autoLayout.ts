@@ -12,6 +12,8 @@ import { findAsset } from './assetCatalog';
 import { RACK_CATEGORY, rackSize, rackSlots } from './racks';
 import { RACK_SIGN } from './accessories';
 import { doorZones, innerOutline, layoutIssues } from './layout';
+import { zoneKeepOut } from './zones';
+import { flatRoom, wallMiddle } from '@/geometry/curve';
 import { newId } from './id';
 
 /**
@@ -442,7 +444,8 @@ export function entrances(room: RoomPolygon): Entrance[] {
   for (const { i, w } of open) {
     const inIt = passages.filter((x) => x.wall === i).sort((a, b) => b.span.width - a.span.width)[0];
     if (inIt) out.push({ center: inIt.span.center, nx: w.nx, ny: w.ny, reach: 2000 });
-    else out.push({ center: pt((w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2), nx: w.nx, ny: w.ny, reach: Math.max(0, w.length / 2 - 1300), open: true });
+    // An open side is walked in across its middle: of the curve, for a curved one.
+    else out.push({ center: wallMiddle(room, i) ?? pt((w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2), nx: w.nx, ny: w.ny, reach: Math.max(0, w.length / 2 - 1300), open: true });
   }
   for (const x of passages) {
     if (open.some((o) => o.i === x.wall)) continue;
@@ -455,14 +458,17 @@ export function entrances(room: RoomPolygon): Entrance[] {
 export const entrance = (room: RoomPolygon): Entrance | null => entrances(room)[0] ?? null;
 
 export function proposeLayout(project: Project, opts: AutoLayoutOptions): AutoLayoutResult {
-  const room = project.room;
-  if (!room?.closed || room.corners.length < 3) return { inventory: [], problem: 'Draw and close the room first.' };
+  const real = project.room;
+  if (!real?.closed || real.corners.length < 3) return { inventory: [], problem: 'Draw and close the room first.' };
+  // A curved wall as the short straight walls it is drawn with: too short for a wall rack, so none is put against it.
+  const room = flatRoom(real);
   const inner = innerOutline(room);
   if (!inner) return { inventory: [], problem: 'Draw and close the room first.' };
   const aisle = Math.max(600, opts.aisle);
   const brand = opts.style === 'brand';
   const faces = edges(inner);
-  const zones = doorZones(room).map((z) => z.zone);
+  // Kept clear: in front of the doors, the walkways, and the steps and edges of raised and lowered floor zones.
+  const zones = [...doorZones(room).map((z) => z.zone), ...(project.zones ?? []).flatMap((z) => zoneKeepOut(z, room))];
   const pillars = project.pillars.map((p) => rectCorners(p.position, p.size, p.rotation));
   const placed: Placed[] = [];
   /** Carpets: the other fixtures stay off them. */
@@ -517,7 +523,8 @@ export function proposeLayout(project: Project, opts: AutoLayoutOptions): AutoLa
   //    of it fits: straight in from the main entrance if it can, else slid
   //    along it, else at the next way in.
   const impact = area >= IMPACT_ZONE_M2;
-  const ways = entrances(room);
+  // The ways in are those of the room as it is drawn: a curved open side is one way in, not one per piece of it.
+  const ways = entrances(real);
   let door: Entrance | null = ways[0] ?? null;
   if (ways.length && (impact || brand)) {
     const carpetSize = findAsset(CARPET)!.size;

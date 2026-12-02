@@ -20,6 +20,9 @@ import { WalkMap } from './WalkMap';
 import { floorObstacles } from '@/lib/layout';
 import { walkStart, type WalkPose } from '@/lib/walk';
 import { activeVariantName } from '@/lib/variants';
+import { floorHeightAt, zoneLevel } from '@/lib/zones';
+import { roomOutline } from '@/geometry/curve';
+import type { Point } from '@/model/geometry';
 
 export { MM } from './units';
 import { MM } from './units';
@@ -44,7 +47,7 @@ export function ThreeCanvas() {
 
   // Camera start + orbit target from the room's footprint. Keyed on the
   // numbers, not the room object, so edits don't yank the camera around.
-  const bb = room?.closed ? boundingBox(room.corners.map((c) => c.point)) : null;
+  const bb = room?.closed ? boundingBox(roomOutline(room)) : null;
   const key = bb ? `${bb.min.x},${bb.min.y},${bb.max.x},${bb.max.y}` : 'none';
   const { target, position } = useMemo<{ target: Vec3; position: Vec3 }>(() => {
     if (!bb) return { target: [0, 0.8, 0], position: [6, 5.5, 7] };
@@ -64,6 +67,10 @@ export function ThreeCanvas() {
   const [pose, setPose] = useState<WalkPose | null>(null);
   const obstacles = useMemo(() => floorObstacles(project).map((o) => o.outline), [project]);
   const canWalk = !!room?.closed && room.corners.length >= 3;
+  const zones = project.zones;
+  const floorAt = useCallback((p: { x: number; y: number }) => floorHeightAt(zones, room, p as Point), [zones, room]);
+  // The ground grid lies under the deepest lowered zone, not through it.
+  const pitDepth = Math.max(0, ...(zones ?? []).map((z) => -zoneLevel(z))) * MM;
   const enterWalk = () => {
     if (!room || !canWalk) return;
     const s = usePlannerStore.getState();
@@ -148,14 +155,14 @@ export function ThreeCanvas() {
         style={{ background: 'var(--wall-100, #ECEAE4)' }}
       >
         {isWalking && room && start ? (
-          <WalkView room={room} obstacles={obstacles} start={start} onPose={setPose} onExit={exitWalk} />
+          <WalkView room={room} obstacles={obstacles} start={start} onPose={setPose} onExit={exitWalk} floorAt={floorAt} />
         ) : (
           <OrbitView target={target} />
         )}
         <Capture into={capture} />
 
         {/* Context ground grid, 1 m cells: under the floor slab (20 mm), not just under its top, or its lines flicker through a floor of another colour. */}
-        <gridHelper args={[60, 60, '#C9C5BB', '#DDD9D0']} position={[0, -0.03, 0]} />
+        <gridHelper args={[60, 60, '#C9C5BB', '#DDD9D0']} position={[0, -0.03 - pitDepth, 0]} />
 
         {/* An invisible shell round everything: it catches the clicks that hit
             nothing of the shop's — for placing things and for deselecting —

@@ -5,7 +5,7 @@ import { usePlannerStore } from '@/store/plannerStore';
 import { buildPartsList, partsListToCsv } from '@/lib/partsList';
 import { downloadText } from '@/lib/io';
 import { activePriceList, eur, usePriceList } from '@/lib/prices';
-import { polygonArea } from '@/geometry/polygon';
+import { roomArea } from '@/geometry/curve';
 import { Section } from '../ui/Section';
 import { Button } from '../ui/Button';
 import { OrderDialog } from './OrderDialog';
@@ -25,7 +25,7 @@ export function PartsListSection() {
   const room = usePlannerStore((s) => s.project.room);
   // Prices are internal: a shared view-only link doesn't show them.
   const showPrices = usePlannerStore((s) => !s.shared);
-  const areaM2 = room?.closed ? polygonArea(room.corners.map((c) => c.point)) / 1e6 : 0;
+  const areaM2 = room ? roomArea(room) / 1e6 : 0;
 
   const [ordering, setOrdering] = useState(false);
 
