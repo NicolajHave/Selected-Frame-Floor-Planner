@@ -162,8 +162,8 @@ export function curveFor(room: RoomPolygon, index: number, p: Point): number {
 /** How deep an offset wall may be, mm; and the least that counts as one. */
 export const MAX_LINING = 2000;
 const MIN_LINING = 20;
-/** Up to this angle inside the room at a corner (radians: 100°, a right angle and a little) an offset wall runs on to the wall beside it; over it, it ends square. */
-const SQUARE_OVER = (100 * Math.PI) / 180;
+/** Up to this angle inside the room at a corner (radians: 120°) an offset wall runs on to the wall beside it; over it, it ends square. */
+const SQUARE_OVER = (120 * Math.PI) / 180;
 
 /**
  * How far in front of wall `index` its offset wall stands, mm: a second
@@ -261,6 +261,17 @@ function flatten(room: RoomPolygon, lined: boolean): Flat {
       const f = frames[i]!;
       return pt(f.a.x + f.ux * along + f.nx * into, f.a.y + f.uy * along + f.ny * into);
     };
+    // The way a wall runs where it reaches its second corner, and where it leaves its first: along itself —
+    // a curved one along its last and its first piece, which is what an offset wall beside it is cut to.
+    const between = room.corners.map((_, i) => wallBetween(room, i));
+    const turned = (i: number, from: Point, to: Point) => {
+      const l = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+      const ux = (to.x - from.x) / l;
+      const uy = (to.y - from.y) / l;
+      return { ...frames[i]!, ux, uy, nx: -uy * sign, ny: ux * sign };
+    };
+    const arriving = (i: number) => (between[i]!.length ? turned(i, between[i]![between[i]!.length - 1]!, pts[(i + 1) % n]!) : frames[i]!);
+    const leaving = (i: number) => (between[i]!.length ? turned(i, pts[i]!, between[i]![0]!) : frames[i]!);
 
     // At every corner: the points the outline goes through there, and where the stretch of the wall that leaves it begins.
     interface Mark {
@@ -276,8 +287,8 @@ function flatten(room: RoomPolygon, lined: boolean): Flat {
       const dn = depth[j]!;
       const own: PieceKind = dn > 0 ? 'lining' : 'wall';
       if (dp === 0 && dn === 0) return { marks: [{ id: c.id, point: c.point, parent: j, kind: own }], begins: 0, prevEnds: frames[prev]!.length };
-      const p = frames[prev]!;
-      const f = frames[j]!;
+      const p = arriving(prev);
+      const f = leaving(j);
       // The angle inside the room at this corner.
       const inside = Math.PI - sign * Math.atan2(p.ux * f.uy - p.uy * f.ux, p.ux * f.ux + p.uy * f.uy);
       const cross = p.ux * f.uy - p.uy * f.ux;
@@ -376,7 +387,13 @@ function flatten(room: RoomPolygon, lined: boolean): Flat {
         faces[j]!.push({ id: faceId, from: faceFrom, to });
       } else {
         faces[j]!.push({ id: c.id, from, to });
-        wallBetween(room, j).forEach((point, k) => put({ id: `${c.id}~${k + 1}`, point, parent: j, kind: 'wall' }, look));
+        const next = (j + 1) % n;
+        // (What of a curve lies behind the offset wall of the wall beside it is not the room's.)
+        const behind = (w: number, corner: Point, q: Point) => depth[w]! > 0 && (q.x - corner.x) * frames[w]!.nx + (q.y - corner.y) * frames[w]!.ny <= depth[w]! + 1;
+        between[j]!.forEach((point, k) => {
+          if (behind(prev, c.point, point) || behind(next, pts[next]!, point)) return;
+          put({ id: `${c.id}~${k + 1}`, point, parent: j, kind: 'wall' }, look);
+        });
       }
     });
     // (The wall before the first corner ends where the outline began.)
@@ -487,9 +504,13 @@ export function liningEnds(room: RoomPolygon, index: number, plan = false): Lini
   const sign = signedArea(pts) >= 0 ? 1 : -1;
   const half = room.wallThickness / 2;
   const wrap = (i: number) => ((i % n) + n) % n;
-  const dir = (i: number) => {
-    const a = pts[wrap(i)]!;
-    const b = pts[wrap(i + 1)]!;
+  // The way wall `i` runs: along itself — a curved one, `at` one of its corners, along its piece there.
+  const dir = (i: number, at?: 'start' | 'end') => {
+    let a = pts[wrap(i)]!;
+    let b = pts[wrap(i + 1)]!;
+    const between = at ? wallBetween(room, wrap(i)) : [];
+    if (between.length && at === 'start') b = between[0]!;
+    if (between.length && at === 'end') a = between[between.length - 1]!;
     const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const ux = (b.x - a.x) / length;
     const uy = (b.y - a.y) / length;
@@ -498,7 +519,7 @@ export function liningEnds(room: RoomPolygon, index: number, plan = false): Lini
   const f = dir(index);
   // One end: how far from the corner there, going `way` along this wall, it begins — at the wall and at its face.
   const end = (other: number, way: 1 | -1): { back: number; front: number; square: boolean } => {
-    const o = dir(other);
+    const o = dir(other, way === 1 ? 'end' : 'start');
     const od = wallLining(room, wrap(other));
     const ax = f.ux * way;
     const ay = f.uy * way;

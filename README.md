@@ -106,7 +106,7 @@ URL. No environment variables are needed.
    wall and give it an **Offset wall** — how far it stands out from the
    wall (100, 200 and 300 mm are one click; 20–2,000 mm can be typed),
    wall by wall, or **The same on every solid wall**. At a wide corner
-   it is cut square where its wall ends; at a right or sharp corner it
+   (over 120°) it is cut square where its wall ends; up to that it
    runs on to the wall beside it; and two offset walls meet in a mitre
    at any corner, round an outside corner too. **+ Niche** in that section
    (or "Niche" in the library's doors and windows, or a right-click on
@@ -126,7 +126,8 @@ URL. No environment variables are needed.
    face. A curved wall and an open side take none, and a wall is not
    curved or opened while it has one. Drawn on the plan and in the PDF
    as a grey band, built in the 3D view and the elevations; taken off
-   again with **Take it off** (its niches go with it). Kept as
+   again with **Take it off** (its niches go with it). Beside a curved
+   wall it is cut to the curve. Kept as
    `lining` on the wall's settings and as openings of kind `niche`;
    `flatRoom(room)` is the room to stand in (with offset walls and
    niches), `shellRoom(room)` the room as built (geometry/curve.ts).
@@ -389,8 +390,10 @@ URL. No environment variables are needed.
     steps are in `src/lib/tour/steps.ts`, the demo shop in
     `src/lib/tour/demo.ts` — a room of 11 × 7.5 m whose right wall bows
     out a little, with a platform two steps up in the back corner in a
-    floor of its own, laid out by the planner's own proposal; the
-    pictures of the link, the approval and
+    floor of its own and an offset wall with a niche in front of the
+    back wall, laid out by the planner's own proposal (which stands a
+    wall rack in the niche); the pictures of the offset wall, the link,
+    the approval and
     the PDF (`public/tour`) are screenshots of that same shop, the one
     of the wall rack builder a screenshot of the builder itself, and
     the one of the floor zones a shop made for the picture (a raised

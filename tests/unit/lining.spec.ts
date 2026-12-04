@@ -177,6 +177,37 @@ test('where an offset wall begins and ends: against a wall, against another offs
   expect(round(liningEnds(line(300, 100), 1))).toEqual({ back: [60, 4940], front: [60, 4940], square: [false, false] });
 });
 
+test('beside a curved wall an offset wall is cut to the curve, and the room keeps a clean outline', () => {
+  // The right wall bows 450 out of the room; the top wall has an offset wall.
+  const bowed = (depth: number) => room({ c0: { lining: depth as Mm }, c1: { curve: 450 as Mm } });
+  const r = bowed(250);
+  expect(wallLining(r, 0)).toBe(250);
+  const flat = flatRoom(r);
+  // Its face meets the curve where the curve is, a little outside the straight line between the corners …
+  const corner = flat.corners.find((c) => c.id === 'c1')!.point;
+  expect(Math.round(corner.y)).toBe(250);
+  expect(corner.x).toBeGreaterThan(10000);
+  expect(corner.x).toBeLessThan(10000 + 80);
+  // … and nothing of the room lies behind it.
+  expect(Math.min(...flat.corners.map((c) => c.point.y))).toBeGreaterThanOrEqual(250 - 0.5);
+  // As built, its end is cut along the curved wall: longer at its face than at the wall.
+  const ends = liningEnds(r, 0)!;
+  expect(ends.square).toEqual([false, false]);
+  expect(ends.front[1]).toBeGreaterThan(ends.back[1] + 20);
+  expect(ends.back[1]).toBeGreaterThan(9900);
+  expect(ends.front[1]).toBeLessThan(10100);
+  // A deep one reaches past the curve's first piece: the pieces behind it are left out, and the outline goes on round.
+  const deep = flatRoom(bowed(1500));
+  expect(Math.min(...deep.corners.map((c) => c.point.y))).toBeGreaterThanOrEqual(1500 - 0.5);
+  expect(deep.corners.length).toBeLessThan(flatRoom(room({ c1: { curve: 450 as Mm } })).corners.length);
+  const xs = deep.corners.filter((c) => c.id.startsWith('c1')).map((c) => c.point.y);
+  expect(xs).toEqual([...xs].sort((a, b) => a - b));
+  // The floor to stand on is the room's less the strip the offset wall stands on.
+  const strip = roomArea(r) - polygonArea(roomOutline(r));
+  expect(strip).toBeGreaterThan(250 * 10000);
+  expect(strip).toBeLessThan(250 * 10100);
+});
+
 test('what stands at a wall stands at its offset wall — or in a niche, at the real wall', () => {
   const r = room({ c0: { lining: 200 as Mm } }, [opening('n', 'niche', 'c0', 5000, 1600)]);
   // In the offset wall is in a wall; in front of it, or in the niche, is in the room.
