@@ -15,6 +15,8 @@ export const OPENING_TYPES: readonly OpeningType[] = [
   { kind: 'double-door', name: 'Double door', description: '1800 × 2100, two leaves', width: 1800, height: 2100, sillHeight: 0 },
   { kind: 'opening', name: 'Opening', description: 'Passage without a door, e.g. a shop-in-shop entrance', width: 2000, height: 2400, sillHeight: 0 },
   { kind: 'window', name: 'Window', description: '1200 wide, sill at 900', width: 1200, height: 2100, sillHeight: 900 },
+  // Not a hole in the wall: a recess in the offset wall built in front of it (the wall's "Offset wall").
+  { kind: 'niche', name: 'Niche', description: 'A recess in an offset wall, 1600 wide', width: 1600, height: 2400, sillHeight: 0 },
 ];
 
 export function openingType(kind: OpeningKind): OpeningType {

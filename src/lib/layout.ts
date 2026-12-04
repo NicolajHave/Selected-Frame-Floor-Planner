@@ -7,7 +7,7 @@ import { signedArea } from '@/geometry/polygon';
 import { openingSpan } from '@/geometry/openings';
 import { closestOnSegment, convexOverlap, edges, outlineGap, pointInPolygon, rayHit, segmentGap, type Gap, type Polygon, segmentCrosses } from '@/geometry/footprint';
 import { wallStyle } from '@/geometry/wallStyle';
-import { flatRoom } from '@/geometry/curve';
+import { flatRoom, shellRoom } from '@/geometry/curve';
 import { findAsset } from './assetCatalog';
 import { itemMount } from './racks';
 import { toZone, zoneInWords, zoneOutline, zoneSteps, zoneTopBox } from './zones';
@@ -108,8 +108,9 @@ export function floorObstacles(project: Project): Obstacle[] {
  * (geometry/curve): the outline's corners are those of the flattened room,
  * so a wall's index into it is `flatIndex`, not the wall's own.
  */
-export function innerOutline(real: RoomPolygon): Polygon | null {
-  const room = flatRoom(real);
+export function innerOutline(real: RoomPolygon, shell = false): Polygon | null {
+  // `shell`: the faces of the walls as built, behind any offset walls.
+  const room = shell ? shellRoom(real) : flatRoom(real);
   const n = room.corners.length;
   if (!room.closed || n < 3) return null;
   const pts = room.corners.map((c) => c.point);
@@ -162,7 +163,8 @@ function centroid(poly: Polygon): Point {
 export function doorZones(room: RoomPolygon): { id: string; name: string; zone: Polygon }[] {
   const h = room.wallThickness / 2;
   return room.openings.flatMap((o) => {
-    if (o.kind === 'window') return [];
+    // Nothing is walked through a window — or a niche, which is a recess in an offset wall.
+    if (o.kind === 'window' || o.kind === 'niche') return [];
     const s = openingSpan(room, o);
     if (!s) return [];
     const swingsIn = (o.kind === 'door' || o.kind === 'double-door') && o.swing === 'in';

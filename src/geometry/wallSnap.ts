@@ -2,7 +2,7 @@ import type { Point } from '@/model/geometry';
 import type { RoomPolygon } from '@/model/objects';
 import type { Mm, Radians } from '@/model/units';
 import { signedArea } from './polygon';
-import { flatRoom } from './curve';
+import { flatRoom, pieceKind } from './curve';
 
 export interface WallSnapResult {
   position: Point;
@@ -22,7 +22,8 @@ const SNAP_REACH = 500;
  * closed or no wall is within reach of `p`.
  */
 export function snapToWall(real: RoomPolygon, p: Point, depth: number): WallSnapResult | null {
-  // Against a curved wall it stands on the short straight wall nearest it (`edgeIndex` is that wall's, in the flattened room).
+  // Against a curved wall it stands on the short straight wall nearest it; against an offset wall, on its face — or in a niche,
+  // on the real wall behind (`edgeIndex` is that wall's, in the flattened room).
   const room = flatRoom(real);
   if (!room.closed || room.corners.length < 3) return null;
 
@@ -36,6 +37,8 @@ export function snapToWall(real: RoomPolygon, p: Point, depth: number): WallSnap
   let best: { dist: number; result: WallSnapResult } | null = null;
 
   for (let i = 0; i < pts.length; i++) {
+    // Not onto the short sides of an offset wall or a niche: nothing stands against those.
+    if (pieceKind(real, i) === 'return') continue;
     const a = pts[i]!;
     const b = pts[(i + 1) % pts.length]!;
     const dx = b.x - a.x;

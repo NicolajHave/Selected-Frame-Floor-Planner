@@ -2,6 +2,7 @@ import type { Point } from '@/model/geometry';
 import type { ElectricalPoint, RoomPolygon } from '@/model/objects';
 import type { Mm } from '@/model/units';
 import { nearestWall, wallFrame } from './openings';
+import { faceDepth } from './curve';
 
 export interface ElectricalAnchor {
   /** Where the point is on the plan: on the wall's inside face, or the floor box. */
@@ -21,7 +22,8 @@ export function electricalAnchor(room: RoomPolygon | null, e: ElectricalPoint): 
   const w = wallFrame(room, index);
   if (!w) return null;
   const along = clampToWall(w.length, room.wallThickness, e.offset ?? 0);
-  const inset = room.wallThickness / 2;
+  // On the wall's face: that of its offset wall where it has one (in a niche, the real wall's).
+  const inset = room.wallThickness / 2 + faceDepth(room, index, along);
   return {
     point: {
       x: (w.a.x + w.ux * along + w.nx * inset) as Mm,

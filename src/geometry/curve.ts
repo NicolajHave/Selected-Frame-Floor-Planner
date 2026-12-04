@@ -159,69 +159,403 @@ export function curveFor(room: RoomPolygon, index: number, p: Point): number {
   return Math.max(-chord / 2, Math.min(chord / 2, out));
 }
 
-/** A room with its curves drawn as straight walls, and how its walls map back. */
-interface Flat {
-  room: RoomPolygon;
-  /** For every wall of the flattened room: the wall of the real room it is a piece of. */
-  parent: number[];
-  /** For every corner of the real room: where it is in the flattened room. */
-  start: number[];
+/** How deep an offset wall may be, mm; and the least that counts as one. */
+export const MAX_LINING = 2000;
+const MIN_LINING = 20;
+/** Up to this angle inside the room at a corner (radians: 100°, a right angle and a little) an offset wall runs on to the wall beside it; over it, it ends square. */
+const SQUARE_OVER = (100 * Math.PI) / 180;
+
+/**
+ * How far in front of wall `index` its offset wall stands, mm: a second
+ * wall built in front of the real one (cladding, a false wall to set
+ * niches into). 0 for a wall without one — and for a curved wall, an open
+ * side, or a room that is not closed, which have none.
+ */
+export function wallLining(room: RoomPolygon, index: number): number {
+  const id = room.corners[index]?.id;
+  const style = id ? room.walls?.[id] : undefined;
+  const asked = Number(style?.lining) || 0;
+  if (asked < MIN_LINING || !room.closed || room.corners.length < 3 || !hasWall(room, index)) return 0;
+  if (style?.transparent || wallCurve(room, index)) return 0;
+  return Math.min(MAX_LINING, asked);
 }
 
+export const hasLinings = (room: RoomPolygon): boolean => room.corners.some((_, i) => wallLining(room, i) > 0);
+
+/** What a wall of the flattened room is. */
+export type PieceKind =
+  /** A wall of the room as it is drawn, or one of the short pieces of a curved one. */
+  | 'wall'
+  /** The face of an offset wall. */
+  | 'lining'
+  /** The back of a niche: the real wall, in the recess. */
+  | 'niche'
+  /** A short side: the square end of an offset wall, or the side of a niche. */
+  | 'return';
+
+/** A stretch of a wall that doors, windows and wall points can be on, in the flattened room. */
+interface Face {
+  /** The corner of the flattened room it starts at. */
+  id: string;
+  /** From where to where along the real wall, mm from its start corner. */
+  from: number;
+  to: number;
+}
+
+/** A room flattened, and how its walls map back to the room as it is drawn. */
+interface Flat {
+  room: RoomPolygon;
+  /** For every wall of the flattened room: the wall of the real room it is a piece of, and what it is. */
+  parent: number[];
+  kind: PieceKind[];
+  /** For every wall of the real room: where its own stretch starts in the flattened room, and the corner it ends at. */
+  start: number[];
+  end: number[];
+}
+
+/** Two offset walls meet in a corner of their own when that is no further from the walls' corner than this many times the deeper one. */
+const MEET_WITHIN = 3;
+
+const shells = new WeakMap<RoomPolygon, Flat>();
 const flats = new WeakMap<RoomPolygon, Flat>();
 
-function flatten(room: RoomPolygon): Flat {
-  const kept = flats.get(room);
+function same(room: RoomPolygon): Flat {
+  const n = room.corners.length;
+  const index = room.corners.map((_, i) => i);
+  return { room, parent: index, kind: index.map(() => 'wall' as const), start: index, end: index.map((i) => (i + 1) % Math.max(1, n)) };
+}
+
+/** A wall's look, for the pieces it is drawn as: as high, the same colour, open if it is. Not its shape. */
+function lookOf(room: RoomPolygon, id: string): WallStyle | null {
+  const { curve: _curve, lining: _lining, ...look } = room.walls?.[id] ?? {};
+  return Object.keys(look).length > 0 ? look : null;
+}
+
+function flatten(room: RoomPolygon, lined: boolean): Flat {
+  const cache = lined ? flats : shells;
+  const kept = cache.get(room);
   if (kept) return kept;
+  const n = room.corners.length;
+  const depth = room.corners.map((_, i) => (lined ? wallLining(room, i) : 0));
+  const anyLining = depth.some((d) => d > 0);
   let flat: Flat;
-  if (!hasCurves(room)) {
-    const same = room.corners.map((_, i) => i);
-    flat = { room, parent: same, start: same };
+  if (!anyLining && lined) {
+    // No offset walls: the room to stand in is the room as it is built.
+    flat = flatten(room, false);
+  } else if (!anyLining && !hasCurves(room)) {
+    flat = same(room);
   } else {
+    const pts = room.corners.map((c) => c.point);
+    const sign = signedArea(pts) >= 0 ? 1 : -1;
+    const half = room.wallThickness / 2;
+    // Each wall: where it starts, the way it runs, the way into the room across it, how long it is.
+    const frames = room.corners.map((_, i) => {
+      const a = pts[i]!;
+      const b = pts[(i + 1) % n]!;
+      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const ux = (b.x - a.x) / length;
+      const uy = (b.y - a.y) / length;
+      return { a, length, ux, uy, nx: -uy * sign, ny: ux * sign };
+    });
+    const at = (i: number, along: number, into: number) => {
+      const f = frames[i]!;
+      return pt(f.a.x + f.ux * along + f.nx * into, f.a.y + f.uy * along + f.ny * into);
+    };
+
+    // At every corner: the points the outline goes through there, and where the stretch of the wall that leaves it begins.
+    interface Mark {
+      id: string;
+      point: Point;
+      /** What starts here: a piece of which wall, of what kind. */
+      parent: number;
+      kind: PieceKind;
+    }
+    const groups: { marks: Mark[]; begins: number; prevEnds: number }[] = room.corners.map((c, j) => {
+      const prev = (j - 1 + n) % n;
+      const dp = depth[prev]!;
+      const dn = depth[j]!;
+      const own: PieceKind = dn > 0 ? 'lining' : 'wall';
+      if (dp === 0 && dn === 0) return { marks: [{ id: c.id, point: c.point, parent: j, kind: own }], begins: 0, prevEnds: frames[prev]!.length };
+      const p = frames[prev]!;
+      const f = frames[j]!;
+      // The angle inside the room at this corner.
+      const inside = Math.PI - sign * Math.atan2(p.ux * f.uy - p.uy * f.ux, p.ux * f.ux + p.uy * f.uy);
+      const cross = p.ux * f.uy - p.uy * f.ux;
+      const both = dp > 0 && dn > 0;
+      if (Math.abs(cross) > 1e-6 && (inside <= SQUARE_OVER || both)) {
+        // The faces of the two walls meet: one corner, where they do. An offset wall and a wall at a right or sharp
+        // corner; two offset walls at any corner (round an outside corner too).
+        const p1 = { x: c.point.x + p.nx * dp, y: c.point.y + p.ny * dp };
+        const p2 = { x: c.point.x + f.nx * dn, y: c.point.y + f.ny * dn };
+        const t = ((p2.x - p1.x) * f.uy - (p2.y - p1.y) * f.ux) / cross;
+        const x = pt(p1.x + p.ux * t, p1.y + p.uy * t);
+        // (Two all but in line, one deeper than the other, would meet far off: those step, below.)
+        if (inside <= SQUARE_OVER || Math.hypot(x.x - c.point.x, x.y - c.point.y) <= MEET_WITHIN * Math.max(dp, dn) + 1) {
+          return {
+            marks: [{ id: c.id, point: x, parent: j, kind: own }],
+            begins: (x.x - c.point.x) * f.ux + (x.y - c.point.y) * f.uy,
+            prevEnds: p.length + (x.x - c.point.x) * p.ux + (x.y - c.point.y) * p.uy,
+          };
+        }
+      }
+      if (both) {
+        // Two offset walls in line: the one runs on as the other, with a step where one is deeper.
+        const a = pt(c.point.x + p.nx * dp, c.point.y + p.ny * dp);
+        const b = at(j, 0, dn);
+        if (Math.abs(dp - dn) < 1) return { marks: [{ id: c.id, point: b, parent: j, kind: 'lining' as const }], begins: 0, prevEnds: p.length };
+        return {
+          marks: [
+            { id: `${c.id}~p`, point: a, parent: prev, kind: 'return' as const },
+            { id: c.id, point: b, parent: j, kind: 'lining' as const },
+          ],
+          begins: 0,
+          prevEnds: p.length,
+        };
+      }
+      // A wide corner: the offset wall ends square, at the end of its own wall.
+      const marks: Mark[] = [];
+      if (dp > 0) marks.push({ id: `${c.id}~p`, point: pt(c.point.x + p.nx * dp, c.point.y + p.ny * dp), parent: prev, kind: 'return' });
+      if (dn > 0) {
+        marks.push({ id: `${c.id}~c`, point: c.point, parent: j, kind: 'return' });
+        marks.push({ id: c.id, point: at(j, 0, dn), parent: j, kind: 'lining' });
+      } else {
+        marks.push({ id: c.id, point: c.point, parent: j, kind: 'wall' });
+      }
+      return { marks, begins: 0, prevEnds: p.length };
+    });
+
     const corners: Corner[] = [];
     const parent: number[] = [];
-    const start: number[] = [];
+    const kind: PieceKind[] = [];
+    const start: number[] = new Array(n).fill(0);
+    const end: number[] = new Array(n).fill(0);
     const walls: Record<string, WallStyle> = {};
-    room.corners.forEach((c, i) => {
-      start.push(corners.length);
-      corners.push(c);
-      parent.push(i);
-      const { curve: _curve, ...style } = room.walls?.[c.id] ?? {};
-      const styled = Object.keys(style).length > 0;
-      if (styled) walls[c.id] = style;
-      wallBetween(room, i).forEach((point, k) => {
-        const id = `${c.id}~${k + 1}`;
-        corners.push({ id, point });
-        parent.push(i);
-        // Each piece is as the wall it is a piece of: as high, the same colour, open if it is.
-        if (styled) walls[id] = style;
-      });
+    const faces: Face[][] = room.corners.map(() => []);
+    const put = (m: Mark, look: WallStyle | null) => {
+      corners.push({ id: m.id, point: m.point });
+      parent.push(m.parent);
+      kind.push(m.kind);
+      // An open side stays open only where it is the wall itself.
+      if (look) walls[m.id] = m.kind === 'wall' ? look : (({ transparent: _open, ...rest }) => rest)(look);
+    };
+    room.corners.forEach((c, j) => {
+      const g = groups[j]!;
+      const prev = (j - 1 + n) % n;
+      end[prev] = corners.length;
+      for (const m of g.marks) {
+        if (m.id === c.id) start[j] = corners.length;
+        put(m, lookOf(room, room.corners[m.parent]!.id));
+      }
+      const look = lookOf(room, c.id);
+      const from = g.begins;
+      const to = groups[(j + 1) % n]!.prevEnds;
+      const d = depth[j]!;
+      if (d > 0) {
+        // Its niches: the face steps back to the real wall and out again.
+        const niches = room.openings
+          // (One that starts above the floor is a recess in the offset wall only: the floor ends at its face.)
+          .filter((o) => o.kind === 'niche' && o.wallStartCornerId === c.id && !(o.sillHeight > 0))
+          // Its sides are walls like any other, drawn on their centre lines: half a wall's thickness outside the niche, so it is as wide as it says.
+          .map((o) => ({ a: Math.max(from + 1, o.offset - o.width / 2 - half), b: Math.min(to - 1, o.offset + o.width / 2 + half) }))
+          .filter((x) => x.b - x.a >= 50)
+          .sort((p, q) => p.a - q.a);
+        let faceId = c.id;
+        let faceFrom = from;
+        let k = 0;
+        for (const x of niches) {
+          if (x.a < faceFrom) continue; // one niche in another: the first counts
+          faces[j]!.push({ id: faceId, from: faceFrom, to: x.a });
+          put({ id: `${c.id}~n${k}a`, point: at(j, x.a, d), parent: j, kind: 'return' }, look);
+          put({ id: `${c.id}~n${k}b`, point: at(j, x.a, 0), parent: j, kind: 'niche' }, look);
+          put({ id: `${c.id}~n${k}c`, point: at(j, x.b, 0), parent: j, kind: 'return' }, look);
+          faceId = `${c.id}~n${k}d`;
+          faceFrom = x.b;
+          put({ id: faceId, point: at(j, x.b, d), parent: j, kind: 'lining' }, look);
+          k++;
+        }
+        faces[j]!.push({ id: faceId, from: faceFrom, to });
+      } else {
+        faces[j]!.push({ id: c.id, from, to });
+        wallBetween(room, j).forEach((point, k) => put({ id: `${c.id}~${k + 1}`, point, parent: j, kind: 'wall' }, look));
+      }
     });
-    const out: RoomPolygon = { ...room, corners, walls };
-    flat = { room: out, parent, start };
+    // (The wall before the first corner ends where the outline began.)
+    end[n - 1] = 0;
+
+    // Doors and windows are on the stretch of face they stand in; a niche is the outline itself now.
+    const openings = room.openings.flatMap((o) => {
+      // (Without the offset walls a niche stays where it is: it is cut out of what is built in front of this.)
+      if (o.kind === 'niche') return lined ? [] : [o];
+      const j = room.corners.findIndex((c) => c.id === o.wallStartCornerId);
+      const list = j >= 0 ? faces[j]! : [];
+      const face = list.find((x) => o.offset >= x.from && o.offset <= x.to) ?? list[0];
+      if (!face || (face.id === o.wallStartCornerId && face.from === 0)) return [o];
+      return [{ ...o, wallStartCornerId: face.id, offset: (o.offset - face.from) as Mm }];
+    });
+    const out: RoomPolygon = { ...room, corners, walls, openings };
+    flat = { room: out, parent, kind, start, end };
     // Flattening it again changes nothing.
-    flats.set(out, { room: out, parent: out.corners.map((_, i) => i), start: out.corners.map((_, i) => i) });
+    const again = same(out);
+    shells.set(out, again);
+    flats.set(out, again);
   }
-  flats.set(room, flat);
+  cache.set(room, flat);
   return flat;
 }
 
 /**
- * The room with every curved wall drawn as short straight walls. A room
- * without curves is itself. Its straight walls are the real ones (same
- * start corner, same length), so openings and wall points are on them as
- * before; a wall's index is not the same, though (see `wallOf`, `flatIndex`).
+ * The room to stand in: every curved wall as short straight walls, every
+ * offset wall where its face is (with its niches stepping back to the real
+ * wall). A room with neither is itself. Doors and windows are in it where
+ * they are; a wall's index is not the same, though (see `wallOf`,
+ * `flatIndex`).
  */
-export const flatRoom = (room: RoomPolygon): RoomPolygon => flatten(room).room;
+export const flatRoom = (room: RoomPolygon): RoomPolygon => flatten(room, true).room;
 
-/** The room's outline with its curves, as points in order. */
+/** The room as it is built: its own walls, the curved ones as short straight walls. No offset walls. */
+export const shellRoom = (room: RoomPolygon): RoomPolygon => flatten(room, false).room;
+
+/** The outline of the floor one can stand on: inside the offset walls, with the curves, as points in order. */
 export const roomOutline = (room: RoomPolygon): Point[] => flatRoom(room).corners.map((c) => c.point);
 
-/** The wall of the real room that wall `flatWall` of its flattened room is (a piece of). */
-export const wallOf = (room: RoomPolygon, flatWall: number): number => flatten(room).parent[flatWall] ?? flatWall;
+/** The outline of the room as it is built, with its curves. */
+export const shellOutline = (room: RoomPolygon): Point[] => shellRoom(room).corners.map((c) => c.point);
 
-/** Where the real room's corner `index` — the start of its wall `index` — is in the flattened room. */
-export const flatIndex = (room: RoomPolygon, index: number): number => flatten(room).start[index] ?? index;
+/** The wall of the real room that wall `flatWall` of its flattened room (of `shellRoom` with `shell`) is a piece of. */
+export const wallOf = (room: RoomPolygon, flatWall: number, shell = false): number => flatten(room, !shell).parent[flatWall] ?? flatWall;
+
+/** What wall `flatWall` of the flattened room is: a wall, the face of an offset wall, the back of a niche or a short side. */
+export const pieceKind = (room: RoomPolygon, flatWall: number): PieceKind => flatten(room, true).kind[flatWall] ?? 'wall';
+
+/** Where the real room's wall `index` starts in the flattened room: the corner its own stretch begins at. */
+export const flatIndex = (room: RoomPolygon, index: number): number => flatten(room, true).start[index] ?? index;
+
+/** The corner of the flattened room at which the real room's wall `index` ends. */
+export const flatEnd = (room: RoomPolygon, index: number): number => flatten(room, true).end[index] ?? (index + 1) % Math.max(1, room.corners.length);
+
+/** A niche in wall `index`'s offset wall: from where to where along the wall, and from what height to what. */
+export interface NicheSpan {
+  id: string;
+  from: number;
+  to: number;
+  bottom: number;
+  top: number;
+}
+
+/** The niches cut into wall `index`'s offset wall, in order along it. None for a wall without one. */
+export function wallNiches(room: RoomPolygon, index: number): NicheSpan[] {
+  if (!wallLining(room, index)) return [];
+  const id = room.corners[index]!.id;
+  const a = room.corners[index]!.point;
+  const b = room.corners[(index + 1) % room.corners.length]!.point;
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  return room.openings
+    .filter((o) => o.kind === 'niche' && o.wallStartCornerId === id)
+    .map((o) => ({ id: o.id, from: Math.max(0, o.offset - o.width / 2), to: Math.min(length, o.offset + o.width / 2), bottom: Math.max(0, o.sillHeight), top: o.height }))
+    .filter((x) => x.to - x.from >= 50)
+    .sort((p, q) => p.from - q.from);
+}
+
+/** How far in front of the real wall `index` its face is at `along` mm, at the floor: the offset wall's depth, or 0 in a niche that goes down to the floor (and on a wall without one). */
+export function faceDepth(room: RoomPolygon, index: number, along: number): number {
+  const d = wallLining(room, index);
+  if (!d) return 0;
+  return wallNiches(room, index).some((x) => x.bottom <= 0 && along >= x.from && along <= x.to) ? 0 : d;
+}
+
+/** Where an offset wall begins and ends along its wall, mm from the wall's start. */
+export interface LiningEnds {
+  /** At the wall: from where to where. */
+  back: [number, number];
+  /** At its own face. */
+  front: [number, number];
+  /** Whether it ends in a square end of its own there (start, end), not against a wall or another offset wall. */
+  square: [boolean, boolean];
+}
+
+/**
+ * Where wall `index`'s offset wall begins and ends. Against a wall at a right or sharp corner it is cut along
+ * that wall's face; two offset walls meet in a mitre, at any corner; at a wide corner with a wall that has
+ * none it ends square, where its own wall ends. As it is built — or, with `plan`, as the plan draws it: walls
+ * as lines on their centres, with only the offset wall's face where it really is. Null for a wall without one.
+ */
+export function liningEnds(room: RoomPolygon, index: number, plan = false): LiningEnds | null {
+  const depth = wallLining(room, index);
+  if (!depth) return null;
+  const n = room.corners.length;
+  const pts = room.corners.map((c) => c.point);
+  const sign = signedArea(pts) >= 0 ? 1 : -1;
+  const half = room.wallThickness / 2;
+  const wrap = (i: number) => ((i % n) + n) % n;
+  const dir = (i: number) => {
+    const a = pts[wrap(i)]!;
+    const b = pts[wrap(i + 1)]!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const ux = (b.x - a.x) / length;
+    const uy = (b.y - a.y) / length;
+    return { ux, uy, nx: -uy * sign, ny: ux * sign, length };
+  };
+  const f = dir(index);
+  // One end: how far from the corner there, going `way` along this wall, it begins — at the wall and at its face.
+  const end = (other: number, way: 1 | -1): { back: number; front: number; square: boolean } => {
+    const o = dir(other);
+    const od = wallLining(room, wrap(other));
+    const ax = f.ux * way;
+    const ay = f.uy * way;
+    const turn = ax * o.uy - ay * o.ux;
+    // The angle inside the room between the two walls.
+    const inside = Math.PI - sign * Math.atan2(way === 1 ? o.ux * f.uy - o.uy * f.ux : f.ux * o.uy - f.uy * o.ux, o.ux * f.ux + o.uy * f.uy);
+    // Where the line `oInto` mm in front of the other wall crosses the line `into` mm in front of this one.
+    const meet = (into: number, oInto: number) => (oInto * (o.nx * o.uy - o.ny * o.ux) - into * (f.nx * o.uy - f.ny * o.ux)) / turn;
+    if (Math.abs(turn) > 1e-6 && (inside <= SQUARE_OVER || od > 0)) {
+      if (inside <= SQUARE_OVER || Math.hypot(meet(depth, od), depth) <= MEET_WITHIN * Math.max(depth, od) + 1) {
+        return { back: plan ? 0 : meet(half, half), front: meet(half + depth, od > 0 ? half + od : plan ? 0 : half), square: false };
+      }
+    }
+    if (od > 0) {
+      // In line with another: they change over at the corner — half a wall's thickness to the shallower one's side, as built.
+      const at = plan || Math.abs(od - depth) < 1 ? 0 : depth > od ? -half : half;
+      return { back: at, front: at, square: depth > od + 1 };
+    }
+    // A wide corner: square, where the wall ends (as built its end is a face like any other, half a wall's thickness out).
+    return { back: plan ? 0 : -half, front: plan ? 0 : -half, square: true };
+  };
+  const a = end(index - 1, 1);
+  const b = end(index + 1, -1);
+  return { back: [a.back, f.length - b.back], front: [a.front, f.length - b.front], square: [a.square, b.square] };
+}
+
+/** What it takes to build wall `index`'s offset wall. */
+export interface LiningFace {
+  /** How long its face is, mm: from where it meets the wall (or offset wall) beside it to where it ends. */
+  length: number;
+  /** The face's area, m², with its niches, doors and windows taken out: the panel it is clad in. */
+  panel: number;
+  /** The floor it stands on, m². */
+  floor: number;
+}
+
+/** The measure of wall `index`'s offset wall, `height` mm high. Null for a wall without one. */
+export function liningFace(room: RoomPolygon, index: number, height: number): LiningFace | null {
+  const depth = wallLining(room, index);
+  if (!depth) return null;
+  const flat = flatten(room, true);
+  const pts = flat.room.corners;
+  let length = 0;
+  pts.forEach((c, i) => {
+    if (flat.parent[i] !== index) return;
+    const kind = flat.kind[i];
+    // The back of a niche is where the face would be: it counts for the length, its hole is taken out below.
+    if (kind !== 'lining' && kind !== 'niche') return;
+    const d = pts[(i + 1) % pts.length]!.point;
+    length += Math.hypot(d.x - c.point.x, d.y - c.point.y);
+  });
+  const id = room.corners[index]!.id;
+  const holes = room.openings
+    .filter((o) => o.wallStartCornerId === id)
+    .reduce((sum, o) => sum + o.width * Math.max(0, Math.min(height, o.height) - Math.max(0, o.sillHeight)), 0);
+  return { length, panel: Math.max(0, length * height - holes) / 1e6, floor: (length * depth) / 1e6 };
+}
 
 /** The length of every wall along the wall itself, mm, in corner order. */
 export function wallRuns(room: RoomPolygon): number[] {
@@ -229,8 +563,8 @@ export function wallRuns(room: RoomPolygon): number[] {
   return Array.from({ length: Math.max(0, walls) }, (_, i) => wallRun(room, i));
 }
 
-/** The room's floor area with its curves, mm² (0 for a room that is not closed). */
-export const roomArea = (room: RoomPolygon): number => (room.closed ? polygonArea(roomOutline(room)) : 0);
+/** The room's floor area with its curves, mm² (0 for a room that is not closed): of the room as it is built, offset walls or not. */
+export const roomArea = (room: RoomPolygon): number => (room.closed ? polygonArea(shellOutline(room)) : 0);
 
 /** A corner rounded off: where its curve leaves each wall, and the curve itself. */
 export interface Fillet {

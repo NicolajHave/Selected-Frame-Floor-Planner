@@ -27,7 +27,7 @@ import { measurePoint, measureTargets } from '@/geometry/measureSnap';
 import { clearanceGuides, moveForDistance, type GuideSide } from '@/lib/layout';
 import { footprint, rectCorners } from '@/geometry/transform';
 import { closestPointOnPolygon } from '@/geometry/insert';
-import { curveFor, isCurved, roomOutline, wallCurve } from '@/geometry/curve';
+import { MAX_LINING, curveFor, isCurved, roomOutline, wallCurve, wallLining } from '@/geometry/curve';
 import { boundingBox } from '@/geometry/polygon';
 import { pointAtDistance, snapPoint } from '@/geometry/snap';
 import { RectDraft } from './RectDraft';
@@ -933,7 +933,10 @@ export function Canvas() {
   const preview = useMemo(() => {
     if (tool !== 'add-opening' || !pendingOpening || !room?.closed || !hoverWorld) return null;
     const t = openingType(pendingOpening);
-    const where = placeOpening(room, hoverWorld, t.width, Math.max(600, 25 / view.zoom));
+    // A niche is pointed at where it shows, at the face of the offset wall; and only a wall that has one takes it.
+    const niche = pendingOpening === 'niche';
+    const where = placeOpening(room, hoverWorld, t.width, Math.max(600, 25 / view.zoom) + (niche ? MAX_LINING : 0));
+    if (where.ok && niche && !wallLining(room, where.index)) return null;
     return where.ok ? { kind: pendingOpening, width: t.width, cornerId: where.cornerId, offset: where.offset } : null;
   }, [tool, pendingOpening, room, hoverWorld, view.zoom]);
 

@@ -428,7 +428,7 @@ interface Entrance {
  */
 export function entrances(room: RoomPolygon): Entrance[] {
   const passages = room.openings
-    .filter((o) => o.kind !== 'window')
+    .filter((o) => o.kind !== 'window' && o.kind !== 'niche')
     .map((o) => ({
       span: openingSpan(room, o),
       wall: room.corners.findIndex((c) => c.id === o.wallStartCornerId),

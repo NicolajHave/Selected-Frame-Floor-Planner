@@ -3,7 +3,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
-import type { Draft } from 'immer';
+import { current, type Draft } from 'immer';
 import type {
   Project,
   ViewState,
@@ -72,7 +72,7 @@ import { outset } from '@/lib/wallTrace';
 import { FRONT_HANG, TRAY_3X3, TRAY_3X5, accessoryFits, accessoryHosts, freeShelf, frontHangAt, hangBars, roomFor } from '@/lib/accessories';
 import { LAYOUT_LOCKED_MESSAGE, isLayoutKind, isLocked, itemLockedMessage } from '@/lib/locks';
 import { MIN_ZONE, resizedZone, type ZoneHandle } from '@/lib/zones';
-import { fillet, isCurved, wallArc, wallCurve } from '@/geometry/curve';
+import { MAX_LINING, fillet, flatRoom, isCurved, wallArc, wallCurve, wallLining } from '@/geometry/curve';
 import type { CloudProject, CloudRole, SaveResult, SharedProject } from '@/lib/cloud/api';
 
 export type Tool =
@@ -349,7 +349,11 @@ interface PlannerState {
   deleteCorner: (cornerId: string) => void;
   updateRoomMeta: (patch: Partial<Pick<RoomPolygon, 'wallThickness' | 'wallHeight'>>) => void;
   /** Wall `index`: its own height (null = the room's) and whether it is see-through. */
-  updateWall: (index: number, patch: { height?: number | null; transparent?: boolean; color?: string | null; curve?: number | null }) => void;
+  /** `lining`: how far in front of the wall its offset wall stands, mm; null or 0 takes it (and its niches) away. */
+  updateWall: (
+    index: number,
+    patch: { height?: number | null; transparent?: boolean; color?: string | null; curve?: number | null; lining?: number | null },
+  ) => void;
   /** The room's floor (a kind and a tone, see lib/finishes); null for the planner's neutral floor. */
   setFloorFinish: (floor: FloorFinish | null) => void;
   /** The colour of the room's walls, `#rrggbb`; null for the planner's neutral walls. */
@@ -482,6 +486,35 @@ const metres = (n: number) => `${(n / 1000).toFixed(1)} m`;
 const CURVED_WALL_MESSAGE =
   'A curved wall takes no doors, windows or wall points yet. Add a corner either side of where it goes (double-click the wall) and straighten the stretch between them.';
 
+/** Said when a niche is put on a wall that has no offset wall to cut it into. */
+const NICHE_WALL_MESSAGE =
+  'A niche is cut into an offset wall. Select the wall, give it an offset wall under “Offset wall”, and add the niche there.';
+
+/** The least an offset wall stands out from its wall, mm. */
+const MIN_LINING = 20;
+
+/** Whether the room one can stand in is still a room: its outline keeps its direction and does not cross itself. */
+function standable(room: RoomPolygon): boolean {
+  const real = room.corners.map((c) => c.point);
+  const pts = flatRoom(room).corners.map((c) => c.point);
+  const n = pts.length;
+  if (n < 3) return false;
+  const area = signedArea(pts);
+  if (Math.sign(area) !== Math.sign(signedArea(real)) || Math.abs(area) < 1e6) return false;
+  const cross = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const a = pts[i]!;
+      const b = pts[(i + 1) % n]!;
+      const c = pts[j]!;
+      const d = pts[(j + 1) % n]!;
+      if (cross(a, b, c) * cross(a, b, d) < -1e-6 && cross(c, d, a) * cross(c, d, b) < -1e-6) return false;
+    }
+  }
+  return true;
+}
+
 let noticeSeq = 0;
 
 /** Mounting requirement shown when an item with a minimum wall height is placed. */
@@ -544,13 +577,15 @@ function sameNotice(current: Notice | null, message: string): Notice {
 function newOpening(room: Draft<RoomPolygon>, kind: OpeningKind, cornerId: string, offset: number): string {
   const t = openingType(kind);
   const id = newId('opn');
+  // A niche is never taller than the wall it is in.
+  const wallHeight = room.walls?.[cornerId]?.height ?? room.wallHeight;
   room.openings.push({
     id,
     kind,
     wallStartCornerId: cornerId,
     offset: offset as Mm,
     width: mm(t.width),
-    height: mm(t.height),
+    height: mm(kind === 'niche' ? Math.min(t.height, wallHeight) : t.height),
     sillHeight: mm(t.sillHeight),
     hinge: 'start',
     swing: 'in',
@@ -864,7 +899,13 @@ export const usePlannerStore = create<PlannerState>()(
             const kind = s.pendingOpening;
             if (!kind || layoutBlocked(s)) return;
             const t = openingType(kind);
-            const where = room?.closed ? placeOpening(room, p, t.width, openingReach(s.view.zoom)) : null;
+            // A niche is clicked where it shows: at the face of the offset wall, in front of the wall itself.
+            const reach = openingReach(s.view.zoom) + (kind === 'niche' ? MAX_LINING : 0);
+            const where = room?.closed ? placeOpening(room, p, t.width, kind === 'niche' ? reach : openingReach(s.view.zoom)) : null;
+            if (room && where?.ok && kind === 'niche' && !wallLining(room, where.index)) {
+              s.notice = info(NICHE_WALL_MESSAGE);
+              return;
+            }
             if (!room || !where?.ok) {
               s.notice = info(
                 !room?.closed
@@ -893,6 +934,10 @@ export const usePlannerStore = create<PlannerState>()(
             if (!room || !w || layoutBlocked(s)) return;
             if (isCurved(room, index)) {
               s.notice = info(CURVED_WALL_MESSAGE);
+              return;
+            }
+            if (kind === 'niche' && !wallLining(room, index)) {
+              s.notice = info(NICHE_WALL_MESSAGE);
               return;
             }
             const t = openingType(kind);
@@ -953,6 +998,8 @@ export const usePlannerStore = create<PlannerState>()(
               index = hit.index;
               want = hit.along;
             }
+            // A niche stays in an offset wall.
+            if (o.kind === 'niche' && index !== current && !wallLining(room, index)) return;
             const offset = fitOpening(room, index, o.width, want, o.id);
             if (offset === null) return; // no room there: it stays where it was
             record(s);
@@ -1991,8 +2038,39 @@ export const usePlannerStore = create<PlannerState>()(
             const corner = room?.corners[index];
             if (!room || !corner || !wallFrame(room, index)) return;
             // A wall's colour is not part of the floor plan: the lock leaves it free.
-            const shapes = patch.height !== undefined || patch.transparent !== undefined || patch.curve !== undefined;
+            const shapes = patch.height !== undefined || patch.transparent !== undefined || patch.curve !== undefined || patch.lining !== undefined;
             if (shapes && layoutBlocked(s)) return;
+            const had = Number(room.walls?.[corner.id]?.lining) || 0;
+            // An offset wall stands in front of a straight, solid wall.
+            if (had && (patch.transparent || (patch.curve !== undefined && Math.abs(Number(patch.curve) || 0) >= 5))) {
+              s.notice = info(`Wall ${index + 1} has an offset wall. Take that off first (select the wall, “Offset wall”).`);
+              return;
+            }
+            let lining: number | undefined;
+            if (patch.lining !== undefined) {
+              const asked = Number(patch.lining) || 0;
+              lining = asked < MIN_LINING / 2 ? 0 : Math.round(Math.max(MIN_LINING, Math.min(MAX_LINING, asked)));
+              if (lining && (!room.closed || isCurved(room, index) || room.walls?.[corner.id]?.transparent)) {
+                s.notice = info(
+                  !room.closed
+                    ? 'Close the room first: an offset wall stands in front of a wall of a finished room.'
+                    : isCurved(room, index)
+                      ? 'A curved wall takes no offset wall. Straighten it first.'
+                      : 'An open side has no wall to put an offset wall in front of.',
+                );
+                return;
+              }
+              if (lining === had) return;
+              if (lining) {
+                // Would there still be a room to stand in?
+                const tried = { ...(current(room) as RoomPolygon) };
+                tried.walls = { ...tried.walls, [corner.id]: { ...tried.walls?.[corner.id], lining: mm(lining) } };
+                if (!standable(tried)) {
+                  s.notice = info(`An offset wall ${formatMm(lining)} deep leaves no room in front of wall ${index + 1}. Make it shallower.`);
+                  return;
+                }
+              }
+            }
             if (patch.color !== undefined && patch.color !== null && !isColor(patch.color)) return;
             // A curve: never more than a half circle; and what is in or on the wall has to be off it first.
             let curve: number | undefined;
@@ -2018,6 +2096,17 @@ export const usePlannerStore = create<PlannerState>()(
             if (curve !== undefined) {
               if (curve) style.curve = mm(curve);
               else delete style.curve;
+            }
+            if (lining !== undefined) {
+              if (lining) style.lining = mm(lining);
+              else {
+                delete style.lining;
+                // Its niches go with it: they were cut into it.
+                const before = room.openings.length;
+                room.openings = room.openings.filter((o) => !(o.kind === 'niche' && o.wallStartCornerId === corner.id));
+                if (s.selection?.kind === 'opening' && !room.openings.some((o) => o.id === s.selection!.id)) s.selection = { kind: 'wall', id: corner.id };
+                if (room.openings.length < before) s.notice = info('The niches in it went with the offset wall. Undo brings both back.');
+              }
             }
             if (patch.height !== undefined) {
               if (patch.height === null || patch.height === room.wallHeight) delete style.height;

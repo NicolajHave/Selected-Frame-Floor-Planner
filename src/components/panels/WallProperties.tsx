@@ -5,7 +5,7 @@ import { usePlannerStore } from '@/store/plannerStore';
 import type { Mm } from '@/model/units';
 import { openingSpan, wallFrame } from '@/geometry/openings';
 import { wallHeightOf, wallStyle } from '@/geometry/wallStyle';
-import { bowForRadius, wallArc, wallCurve, wallMiddle, wallRun } from '@/geometry/curve';
+import { MAX_LINING, bowForRadius, liningFace, wallArc, wallCurve, wallLining, wallMiddle, wallRun } from '@/geometry/curve';
 import { OPENING_TYPES, openingType } from '@/lib/openingTypes';
 import { Section } from '../ui/Section';
 import { NumberField } from '../ui/NumberField';
@@ -38,10 +38,16 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
   const curve = wallCurve(room, index);
   const arc = wallArc(room, index);
   const run = wallRun(room, index);
-  const openings = room.openings
+  const onWall = room.openings
     .filter((o) => o.wallStartCornerId === cornerId)
     .map((o) => ({ o, span: openingSpan(room, o) }))
     .sort((a, b) => (a.span?.offset ?? 0) - (b.span?.offset ?? 0));
+  const openings = onWall.filter(({ o }) => o.kind !== 'niche');
+  // Its offset wall: a second wall in front of it, with the niches cut into that.
+  const niches = onWall.filter(({ o }) => o.kind === 'niche');
+  const lining = wallLining(room, index);
+  const face = liningFace(room, index, height);
+  const others = room.corners.filter((c, i) => i !== index && !wallCurve(room, i) && !room.walls?.[c.id]?.transparent && wallLining(room, i) !== lining).length;
 
   return (
     <div className="flex h-full flex-col">
@@ -136,6 +142,106 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
             'How far the wall’s middle bows from the straight line between its corners: out of the room, or into it with a minus. Or drag the round knob at the middle of the wall on the plan. To round a corner with a given radius, click the corner.'
           )}
         </p>
+      </Section>
+
+      <div className="h-px bg-wall-200" />
+
+      <Section title="Offset wall">
+        {curve || style.transparent ? (
+          <p className="text-[11px] leading-relaxed text-ink-500" data-testid="wall-lining">
+            {curve ? 'A curved wall takes no offset wall: straighten it first.' : 'An open side has no wall to build one in front of.'}
+          </p>
+        ) : (
+          <>
+            <NumberField
+              label="Stands out from the wall"
+              unit="mm"
+              value={lining}
+              step={10}
+              min={0}
+              max={MAX_LINING}
+              onCommit={(v) => updateWall(index, { lining: v })}
+            />
+            <div className="flex items-center gap-1" role="group" aria-label="Usual depths">
+              {[100, 200, 300].map((d) => (
+                <Button
+                  key={d}
+                  variant="subtle"
+                  className="flex-1 justify-center"
+                  aria-pressed={lining === d}
+                  onClick={() => updateWall(index, { lining: d })}
+                >
+                  {d} mm
+                </Button>
+              ))}
+            </div>
+            {face ? (
+              <>
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]" data-testid="lining-face">
+                  <dt className="text-ink-500">Its face</dt>
+                  <dd className="text-right font-mono text-ink-900">
+                    {Math.round(face.length).toLocaleString('da-DK')} × {height.toLocaleString('da-DK')} mm
+                  </dd>
+                  <dt className="text-ink-500">Panel to clad it</dt>
+                  <dd className="text-right font-mono text-ink-900">{face.panel.toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²</dd>
+                  <dt className="text-ink-500">Floor it takes</dt>
+                  <dd className="text-right font-mono text-ink-900">{face.floor.toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²</dd>
+                </dl>
+                {niches.length > 0 && (
+                  <ul className="flex flex-col gap-1" data-testid="wall-niches">
+                    {niches.map(({ o, span }) => (
+                      <li key={o.id}>
+                        <button
+                          className="flex w-full items-baseline justify-between rounded-[2px] px-1 py-0.5 text-left text-[12px] text-ink-900 hover:bg-wall-100"
+                          onClick={() => setSelection({ kind: 'opening', id: o.id })}
+                        >
+                          <span>Niche</span>
+                          <span className="font-mono text-[11px] text-ink-500">
+                            {o.width.toLocaleString('da-DK')} mm
+                            {span && ` · ${Math.round(span.offset - span.width / 2).toLocaleString('da-DK')} from start`}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Button variant="subtle" className="justify-center" onClick={() => addOpeningOnWall(index, 'niche')}>
+                  + Niche
+                </Button>
+                <p className="text-[11px] leading-relaxed text-ink-500" data-testid="wall-lining">
+                  A second wall {lining.toLocaleString('da-DK')} mm in front of this one, cut square where the wall ends (at a square corner it meets the
+                  wall beside it). A niche cuts it back to the real wall; fixtures then stand against its face, or in the niche. The panel is the face less
+                  its niches, doors and windows.{' '}
+                  <button className="underline underline-offset-2 hover:text-ink-900" onClick={() => updateWall(index, { lining: null })}>
+                    Take it off
+                  </button>
+                </p>
+              </>
+            ) : (
+              <p className="text-[11px] leading-relaxed text-ink-500" data-testid="wall-lining">
+                Cladding or a false wall built in front of this one, usually 100–300 mm out — to set niches into, so fixtures look built into the wall. The
+                real wall stays as it is drawn.
+              </p>
+            )}
+            {lining > 0 && others > 0 && (
+              <Button
+                variant="subtle"
+                className="justify-center"
+                data-testid="lining-all"
+                onClick={() => {
+                  // One step to undo, however many walls it is.
+                  beginGesture();
+                  room.corners.forEach((c, i) => {
+                    if (i !== index && !wallCurve(room, i) && !room.walls?.[c.id]?.transparent) updateWall(i, { lining });
+                  });
+                  endGesture();
+                }}
+              >
+                The same on every solid wall
+              </Button>
+            )}
+          </>
+        )}
       </Section>
 
       <div className="h-px bg-wall-200" />
@@ -235,7 +341,7 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
         ) : (
           <>
             <div className="grid grid-cols-2 gap-1">
-              {OPENING_TYPES.map((t) => (
+              {OPENING_TYPES.filter((t) => t.kind !== 'niche').map((t) => (
                 <Button key={t.kind} variant="subtle" className="justify-center" onClick={() => addOpeningOnWall(index, t.kind)}>
                   + {t.name}
                 </Button>
