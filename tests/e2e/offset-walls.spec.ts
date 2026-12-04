@@ -151,6 +151,24 @@ test('a niche goes only where there is an offset wall; a curved wall and an open
   await expect.poll(async () => (await niches(page)).length).toBe(1);
   expect((await niches(page))[0].offset).toBe(7000);
   await page.keyboard.press('Escape');
+  // Taken by its recess it slides along the wall — and stays in an offset wall: the bare wall beside it does not take it.
+  const grab = await toScreen(page, box.minX + 7000, box.minY + 150);
+  const along = await toScreen(page, box.minX + 6000, box.minY + 150);
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move((grab.x + along.x) / 2, along.y, { steps: 4 });
+  await page.mouse.move(along.x, along.y, { steps: 4 });
+  await page.mouse.up();
+  expect((await niches(page))[0].offset).toBe(6000);
+  const off = await toScreen(page, box.maxX - 100, box.minY + 3000);
+  await page.mouse.move(along.x, along.y);
+  await page.mouse.down();
+  await page.mouse.move((along.x + off.x) / 2, (along.y + off.y) / 2, { steps: 4 });
+  await page.mouse.move(off.x, off.y, { steps: 4 });
+  await page.mouse.up();
+  const kept = (await niches(page))[0];
+  expect(kept.wallStartCornerId).toBe((await room(page)).corners[0].id);
+  await page.keyboard.press('Escape');
 
   // Right-click: "Add niche here" is offered on that wall only.
   const lined = await toScreen(page, box.minX + 2000, box.minY);

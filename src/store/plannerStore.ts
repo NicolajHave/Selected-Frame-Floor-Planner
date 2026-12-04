@@ -989,7 +989,9 @@ export const usePlannerStore = create<PlannerState>()(
             const onCurrent = projectOnWall(room, current, p);
             let index: number;
             let want: number;
-            if (onCurrent && onCurrent.distance <= openingReach(s.view.zoom)) {
+            // (A niche is held by its recess, which reaches as far into the room as its offset wall stands out.)
+            const reach = openingReach(s.view.zoom) + (o.kind === 'niche' ? wallLining(room, current) + room.wallThickness / 2 : 0);
+            if (onCurrent && onCurrent.distance <= reach) {
               index = current;
               want = onCurrent.along + grab;
             } else {
