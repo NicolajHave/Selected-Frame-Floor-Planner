@@ -100,8 +100,8 @@ export function TopBar({ getViewportSize, user, authReady }: Props) {
     {
       id: 'draw-room',
       label: 'Draw area',
-      title: layoutLocked ? lockedTitle : undefined,
-      active: tool === 'draw-room',
+      title: layoutLocked ? lockedTitle : 'Draw the room corner by corner. With a room already drawn: click a wall to add a corner to it',
+      active: tool === 'draw-room' || tool === 'add-corner',
       disabled: is3d || layoutLocked,
       run: startRoom,
     },
@@ -163,7 +163,7 @@ export function TopBar({ getViewportSize, user, authReady }: Props) {
     {
       id: 'add-note',
       label: '+ Note',
-      title: 'Place Note',
+      title: is3d ? 'Place Note (on the 2D plan: it comes up for it)' : 'Place Note',
       active: tool === 'add-note',
       run: () => setTool(tool === 'add-note' ? 'select' : 'add-note'),
       add: true,

@@ -5,7 +5,7 @@ import type { ViewState, DerivedMetrics } from '@/model/project';
 import { formatAngle, formatArea, formatLength } from '@/model/units';
 import { pxStroke } from './viewport';
 import { polygonCentroid } from '@/geometry/polygon';
-import { isCurved, wallMiddle } from '@/geometry/curve';
+import { isCurved, wallArc, wallMiddle } from '@/geometry/curve';
 
 interface Props {
   room: RoomPolygon;
@@ -51,7 +51,7 @@ export function Measurements({ room, view, metrics }: Props) {
         fill="var(--wall-stroke)"
         pointerEvents="none"
       >
-        {curved ? `⌒ ${formatLength(metrics.wallRuns[i] ?? 0)}` : formatLength(metrics.wallLengths[i] ?? 0)}
+        {curved ? `⌒ ${formatLength(metrics.wallRuns[i] ?? 0)} · R ${formatLength(wallArc(room, i)?.radius ?? 0)}` : formatLength(metrics.wallLengths[i] ?? 0)}
       </text>,
     );
   }
@@ -61,6 +61,8 @@ export function Measurements({ room, view, metrics }: Props) {
     for (let i = 0; i < corners.length; i++) {
       const angle = metrics.cornerAngles[i] ?? 0;
       if (angle === 0) continue;
+      // Where a curved wall meets the corner, the angle between the straight lines says nothing of how the walls meet.
+      if (isCurved(room, i) || isCurved(room, (i - 1 + corners.length) % corners.length)) continue;
       const c = corners[i]!.point;
       // pull label slightly toward centroid
       const centroid = polygonCentroid(corners.map((cc) => cc.point));

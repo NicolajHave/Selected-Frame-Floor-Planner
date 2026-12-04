@@ -230,3 +230,41 @@ test('a curved open side is one way in, across the middle of its curve; the prop
   // Nothing in a wall or out of the room, with the room's real shape.
   expect(layoutIssues(plan(r, inventory), 0).filter((i) => i.kind === 'wall')).toEqual([]);
 });
+
+// ---- rounding a corner ----
+
+import { bowForRadius, fillet } from '@/geometry/curve';
+
+test('a corner is rounded with a curve that runs smoothly into both walls', () => {
+  // A square corner at (0, 0): walls along +x and +y. Radius 1000.
+  const f = fillet(P(5000, 0), P(0, 0), P(0, 4000), 1000)!;
+  near(f.a, 1000, 0);
+  near(f.b, 0, 1000);
+  expect(f.tangent).toBeCloseTo(1000, 6);
+  // A quarter circle: its middle is r(1 − √½) from the straight line between its ends.
+  expect(f.bow).toBeCloseTo(1000 * (1 - Math.SQRT1_2), 6);
+  // The largest that fits takes up all of the shorter wall.
+  expect(f.largest).toBeCloseTo(4000, 6);
+  // The arc through a and b with that bow, towards the corner, has the radius asked for and touches both walls.
+  const arc = arcThrough(f.a, f.b, f.bow, -Math.SQRT1_2, -Math.SQRT1_2);
+  expect(arc.radius).toBeCloseTo(1000, 6);
+  near(arc.centre, 1000, 1000);
+  expect(arc.length).toBeCloseTo((Math.PI / 2) * 1000, 4);
+  // It leaves a along the wall: straight towards the corner there.
+  expect(Math.abs(arcAt(arc, 0).ux)).toBeCloseTo(1, 6);
+
+  // A wider corner (135° between the walls) needs less of each wall for the same radius.
+  const wide = fillet(P(5000, 0), P(0, 0), P(-3000, 3000), 1000)!;
+  expect(wide.tangent).toBeCloseTo(1000 / Math.tan((135 * Math.PI) / 360), 6);
+  expect(wide.bow).toBeLessThan(f.bow);
+  // Walls that run straight on have no corner to round; nor has no radius.
+  expect(fillet(P(-1000, 0), P(0, 0), P(1000, 0), 500)).toBeNull();
+  expect(fillet(P(5000, 0), P(0, 0), P(0, 4000), 0)).toBeNull();
+});
+
+test('a wall as an arc of a given radius: its bow, and a half circle at most', () => {
+  expect(bowForRadius(10000, 13000)).toBeCloseTo(1000, 6);
+  expect(bowForRadius(2000, 1000)).toBeCloseTo(1000, 6);
+  // A radius too small to reach from corner to corner is the half circle.
+  expect(bowForRadius(2000, 400)).toBeCloseTo(1000, 6);
+});

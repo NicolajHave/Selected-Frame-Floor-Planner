@@ -231,3 +231,47 @@ export function wallRuns(room: RoomPolygon): number[] {
 
 /** The room's floor area with its curves, mm² (0 for a room that is not closed). */
 export const roomArea = (room: RoomPolygon): number => (room.closed ? polygonArea(roomOutline(room)) : 0);
+
+/** A corner rounded off: where its curve leaves each wall, and the curve itself. */
+export interface Fillet {
+  /** Where the curve starts, on the wall that arrives at the corner; and ends, on the wall that leaves it. */
+  a: Point;
+  b: Point;
+  /** How far along each wall, from the corner, the curve takes up, mm. */
+  tangent: number;
+  /** How far the curve's middle lies from the straight line between `a` and `b`, towards the corner, mm. */
+  bow: number;
+  /** The largest radius that fits: the curve then takes up all of the shorter wall. */
+  largest: number;
+}
+
+/**
+ * Rounding the corner at `corner` (between the walls to `prev` and to
+ * `next`) with a curve of `radius`: an arc that runs smoothly into both
+ * walls. Null where there is no corner to round (the walls run straight on,
+ * or fold back on each other).
+ */
+export function fillet(prev: Point, corner: Point, next: Point, radius: number): Fillet | null {
+  const l1 = Math.hypot(prev.x - corner.x, prev.y - corner.y);
+  const l2 = Math.hypot(next.x - corner.x, next.y - corner.y);
+  if (l1 < 1 || l2 < 1 || !(radius > 0)) return null;
+  const u1 = { x: (prev.x - corner.x) / l1, y: (prev.y - corner.y) / l1 };
+  const u2 = { x: (next.x - corner.x) / l2, y: (next.y - corner.y) / l2 };
+  // The angle between the two walls at the corner.
+  const angle = Math.acos(Math.max(-1, Math.min(1, u1.x * u2.x + u1.y * u2.y)));
+  if (angle < 0.02 || angle > Math.PI - 0.02) return null;
+  const tangent = radius / Math.tan(angle / 2);
+  return {
+    a: pt(corner.x + u1.x * tangent, corner.y + u1.y * tangent),
+    b: pt(corner.x + u2.x * tangent, corner.y + u2.y * tangent),
+    tangent,
+    bow: radius * (1 - Math.sin(angle / 2)),
+    largest: Math.min(l1, l2) * Math.tan(angle / 2),
+  };
+}
+
+/** The bow of a wall `chord` mm long between its corners when it is an arc of `radius`: a half circle at most. */
+export function bowForRadius(chord: number, radius: number): number {
+  const r = Math.max(chord / 2, radius);
+  return r - Math.sqrt(Math.max(0, r * r - (chord / 2) ** 2));
+}

@@ -31,7 +31,7 @@ import { curveFor, isCurved, roomOutline, wallCurve } from '@/geometry/curve';
 import { boundingBox } from '@/geometry/polygon';
 import { pointAtDistance, snapPoint } from '@/geometry/snap';
 import { RectDraft } from './RectDraft';
-import { openingSpan, placeOpening, projectOnWall, wallFrame } from '@/geometry/openings';
+import { nearestWall, openingSpan, placeOpening, projectOnWall, wallFrame } from '@/geometry/openings';
 import { openingType } from '@/lib/openingTypes';
 import type { Point } from '@/model/geometry';
 import type { ViewState } from '@/model/project';
@@ -266,6 +266,10 @@ export function Canvas() {
       if (tool === 'draw-room') {
         // Closing: click the first corner. The first-corner shape itself handles that.
         addCorner(world);
+        return;
+      }
+      if (tool === 'add-corner') {
+        usePlannerStore.getState().addCornerAt(world);
         return;
       }
       if (tool === 'add-pillar') {
@@ -566,6 +570,7 @@ export function Canvas() {
   const cursorClass = useMemo(() => {
     switch (tool) {
       case 'draw-room':     return 'cursor-crosshair';
+      case 'add-corner':    return 'cursor-copy';
       case 'draw-rect':     return 'cursor-crosshair';
       case 'add-zone':      return 'cursor-crosshair';
       case 'calibrate':     return 'cursor-crosshair';
@@ -589,6 +594,7 @@ export function Canvas() {
       tool === 'add-inventory' ||
       tool === 'add-pillar' ||
       tool === 'add-zone' ||
+      tool === 'add-corner' ||
       tool === 'add-electrical' ||
       tool === 'add-note'
     )
@@ -949,6 +955,16 @@ export function Canvas() {
 
   const previewStroke = pxStroke(view, 1.5);
 
+  // Where the corner being added would go: on the wall nearest the pointer, when it is near one.
+  const cornerPreview = useMemo(() => {
+    if (tool !== 'add-corner' || !room || !hoverWorld) return null;
+    const hit = nearestWall(room, hoverWorld);
+    const w = hit ? wallFrame(room, hit.index) : null;
+    if (!hit || !w || hit.distance > Math.max(600, 25 / view.zoom)) return null;
+    if (isCurved(room, hit.index)) return hoverWorld;
+    return { x: (w.a.x + w.ux * hit.along) as Mm, y: (w.a.y + w.uy * hit.along) as Mm };
+  }, [tool, room, hoverWorld, view.zoom]);
+
   const zoneShapes = zones.length > 0 && (
     <Zones
       zones={zones}
@@ -1057,6 +1073,19 @@ export function Canvas() {
         )}
 
         {rectDraft && <RectDraft a={rectDraft.a} b={rectDraft.b} view={view} />}
+
+        {cornerPreview && (
+          <circle
+            data-corner-preview
+            cx={cornerPreview.x}
+            cy={cornerPreview.y}
+            r={pxStroke(view, 5)}
+            fill="#ffffff"
+            stroke="var(--selection)"
+            strokeWidth={pxStroke(view, 1.5)}
+            pointerEvents="none"
+          />
+        )}
 
         {/* Preview line while drawing */}
         {previewLine && (
