@@ -705,7 +705,12 @@ function drawWallDimensions(doc: JsPdf, room: RoomPolygon, P: (p: Point) => read
     const tx = (a[0] + b[0]) / 2 + upX * 1;
     const ty = (a[1] + b[1]) / 2 + upY * 1;
     // A curved wall: between its corners, and along the wall itself.
-    doc.text(bow ? `${num(len)} straight · ${num(wallRun(room, i))} along the curve` : num(len), tx, ty, { align: 'center', angle });
+    doc.text(
+      bow ? `${num(len)} straight · ${num(wallRun(room, i))} along the curve · R ${num(wallArc(room, i)?.radius ?? 0)}` : num(len),
+      tx,
+      ty,
+      { align: 'center', angle },
+    );
   });
 }
 

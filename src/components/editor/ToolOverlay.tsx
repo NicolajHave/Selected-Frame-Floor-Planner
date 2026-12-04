@@ -34,6 +34,14 @@ export function ToolOverlay() {
     );
   }
 
+  if (tool === 'add-corner') {
+    return (
+      <Banner>
+        <AddCornerPanel />
+      </Banner>
+    );
+  }
+
   if (tool === 'calibrate' && calibration?.a && calibration.b) {
     return (
       <Banner>
@@ -104,6 +112,26 @@ function Banner({ children }: { children: React.ReactNode }) {
       <div className="pointer-events-auto rounded-[2px] border border-wall-200 bg-wall-50/95 px-3 py-1.5 text-[11px] text-ink-700 shadow-panel backdrop-blur-sm">
         {children}
       </div>
+    </div>
+  );
+}
+
+/** With a room already drawn, "Draw area" adds to it: a click on a wall is a new corner. Starting over is a choice, not what happens. */
+function AddCornerPanel() {
+  const redrawRoom = usePlannerStore((s) => s.redrawRoom);
+  return (
+    <div className="flex flex-wrap items-center gap-3 py-0.5" data-testid="add-corner-panel">
+      <span>
+        The room is drawn: <b className="font-medium text-ink-900">click a wall to add a corner there</b>, then drag it into place. Esc stops.
+      </span>
+      <button
+        onClick={() => {
+          if (window.confirm('Draw the room again from the first corner? The walls, doors and windows you have drawn are removed (Undo brings them back).')) redrawRoom();
+        }}
+        className="text-[11px] text-ink-500 underline underline-offset-2 hover:text-ink-900"
+      >
+        Start over instead
+      </button>
     </div>
   );
 }

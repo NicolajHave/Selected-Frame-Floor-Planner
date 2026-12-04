@@ -85,6 +85,21 @@ URL. No environment variables are needed.
    settings (`RoomPolygon.walls`); everything that works a room out
    does so on `flatRoom(room)` (geometry/curve.ts), the room with its
    curves as short straight walls.
+   **Round a corner**: click the corner, give a **Radius** under
+   "Round the corner" and press **Round it**. The corner becomes two
+   corners with a curved wall between them, an arc of that radius that
+   runs smoothly into both walls (it says so when the radius is larger
+   than the walls allow, or a door is in the way). A curved wall's
+   panel has its **Radius** beside its Bow (either can be typed), how
+   long it is **along the curve** — what a wall panel has to cover —
+   and the angle it turns through; the plan writes "⌒ 2.36 m ·
+   R 1.50 m" at the curve and the PDF both lengths and the radius.
+   **Add a corner** without drawing again: **Draw area** on a room
+   that is already drawn does not throw it away — the next click on a
+   wall adds a corner there (so does **Add a corner** in a corner's
+   panel, and a double-click on a wall); "Start over instead" in the
+   banner is how the room is drawn anew. A room that was not closed
+   yet is gone on with.
    **Click a corner** to type its angle (the one
    inside the room): choose which of its two walls turns — it is marked
    on the plan — and it turns about the corner, its far end following

@@ -5,7 +5,7 @@ import { usePlannerStore } from '@/store/plannerStore';
 import type { Mm } from '@/model/units';
 import { openingSpan, wallFrame } from '@/geometry/openings';
 import { wallHeightOf, wallStyle } from '@/geometry/wallStyle';
-import { wallArc, wallCurve, wallMiddle, wallRun } from '@/geometry/curve';
+import { bowForRadius, wallArc, wallCurve, wallMiddle, wallRun } from '@/geometry/curve';
 import { OPENING_TYPES, openingType } from '@/lib/openingTypes';
 import { Section } from '../ui/Section';
 import { NumberField } from '../ui/NumberField';
@@ -91,26 +91,49 @@ export function WallProperties({ cornerId }: { cornerId: string }) {
       <div className="h-px bg-wall-200" />
 
       <Section title="Curve">
-        <NumberField
-          label="Bow"
-          unit="mm"
-          value={curve}
-          step={50}
-          min={-Math.floor(w.length / 2)}
-          max={Math.floor(w.length / 2)}
-          onCommit={(v) => updateWall(index, { curve: v })}
-        />
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField
+            label="Bow"
+            unit="mm"
+            value={curve}
+            step={50}
+            min={-Math.floor(w.length / 2)}
+            max={Math.floor(w.length / 2)}
+            onCommit={(v) => updateWall(index, { curve: v })}
+          />
+          {arc && (
+            <NumberField
+              label="Radius"
+              unit="mm"
+              value={Math.round(arc.radius)}
+              step={50}
+              min={Math.ceil(w.length / 2)}
+              // The same curve by its radius: the smaller, the more it bows (half the wall's length is a half circle).
+              onCommit={(v) => updateWall(index, { curve: (curve < 0 ? -1 : 1) * bowForRadius(w.length, v) })}
+            />
+          )}
+        </div>
+        {arc && (
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]" data-testid="wall-arc">
+            <dt className="text-ink-500">Along the curve</dt>
+            <dd className="text-right font-mono text-ink-900">{Math.round(run).toLocaleString('da-DK')} mm</dd>
+            <dt className="text-ink-500">Straight, corner to corner</dt>
+            <dd className="text-right font-mono text-ink-900">{Math.round(w.length).toLocaleString('da-DK')} mm</dd>
+            <dt className="text-ink-500">Turns through</dt>
+            <dd className="text-right font-mono text-ink-900">{((Math.abs(arc.sweep) * 180) / Math.PI).toLocaleString('da-DK', { maximumFractionDigits: 1 })}°</dd>
+          </dl>
+        )}
         <p className="text-[11px] leading-relaxed text-ink-500" data-testid="wall-curve">
           {arc ? (
             <>
-              Its middle bows {Math.abs(curve).toLocaleString('da-DK')} mm {curve > 0 ? 'out of' : 'into'} the room: {m(run)} m along the wall, a
+              Its middle bows {Math.round(Math.abs(curve)).toLocaleString('da-DK')} mm {curve > 0 ? 'out of' : 'into'} the room: {m(run)} m along the wall, a
               circle of {m(arc.radius)} m radius.{' '}
               <button className="underline underline-offset-2 hover:text-ink-900" onClick={() => updateWall(index, { curve: null })}>
                 Make it straight
               </button>
             </>
           ) : (
-            'How far the wall’s middle bows from the straight line between its corners: out of the room, or into it with a minus. Or drag the round knob at the middle of the wall on the plan.'
+            'How far the wall’s middle bows from the straight line between its corners: out of the room, or into it with a minus. Or drag the round knob at the middle of the wall on the plan. To round a corner with a given radius, click the corner.'
           )}
         </p>
       </Section>

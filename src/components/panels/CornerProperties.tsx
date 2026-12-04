@@ -1,7 +1,9 @@
 'use client';
 
+import { useState } from 'react';
 import { clsx } from 'clsx';
 import { usePlannerStore } from '@/store/plannerStore';
+import { isCurved } from '@/geometry/curve';
 import { mm } from '@/model/units';
 import { cornerAngles, type Turn } from '@/geometry/corners';
 import { Section } from '../ui/Section';
@@ -19,6 +21,9 @@ export function CornerProperties({ cornerId }: { cornerId: string }) {
   const setKeepLength = usePlannerStore((s) => s.setCornerKeepLength);
   const beginGesture = usePlannerStore((s) => s.beginGesture);
   const endGesture = usePlannerStore((s) => s.endGesture);
+  const roundCorner = usePlannerStore((s) => s.roundCorner);
+  const setTool = usePlannerStore((s) => s.setTool);
+  const [radius, setRadius] = useState(500);
 
   const index = room ? room.corners.findIndex((c) => c.id === cornerId) : -1;
   const corner = room?.corners[index] ?? null;
@@ -126,6 +131,30 @@ export function CornerProperties({ cornerId }: { cornerId: string }) {
         </>
       )}
 
+      {hasAngle && (
+        <>
+          <div className="h-px bg-wall-200" />
+
+          <Section title="Round the corner">
+            <div className="flex items-end gap-3" data-testid="round-corner">
+              <NumberField label="Radius" unit="mm" value={radius} step={50} min={50} className="flex-1" onCommit={setRadius} />
+              <Button
+                variant="subtle"
+                className="shrink-0"
+                disabled={isCurved(room, index) || isCurved(room, (index - 1 + n) % n)}
+                onClick={() => roundCorner(cornerId, radius)}
+              >
+                Round it
+              </Button>
+            </div>
+            <p className="text-[11px] leading-relaxed text-ink-500">
+              The corner becomes a curve of that radius that runs smoothly into both walls. The curve is then a wall of its own: its panel says
+              how long it is along the curve — what a wall panel has to cover.
+            </p>
+          </Section>
+        </>
+      )}
+
       <div className="h-px bg-wall-200" />
 
       <Section title="Position">
@@ -150,11 +179,17 @@ export function CornerProperties({ cornerId }: { cornerId: string }) {
       <div className="h-px bg-wall-200" />
 
       <Section title="Actions">
-        <Button variant="subtle" onClick={() => deleteCorner(cornerId)}>
-          Delete corner
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="subtle" className="flex-1 justify-center" onClick={() => setTool('add-corner')}>
+            Add a corner
+          </Button>
+          <Button variant="subtle" className="flex-1 justify-center" onClick={() => deleteCorner(cornerId)}>
+            Delete corner
+          </Button>
+        </div>
         <p className="text-[11px] leading-relaxed text-ink-500">
-          A closed room must keep at least three corners.
+          Add a corner: then click on a wall where the new corner should go (a double-click on a wall does the same). A closed room must keep
+          at least three corners.
         </p>
       </Section>
     </div>

@@ -45,10 +45,12 @@ import { scaleRoomByCorner as scaleRoom, setCornerAngle as turnWall, type Turn }
 import { boxOf, snapToObjects, squareAngle, type SnapGuide } from '@/geometry/objectSnap';
 import { DEFAULT_MIN_AISLE, innerOutline } from '@/lib/layout';
 import { setWallLength as resizeWall } from '@/geometry/walls';
+import { signedArea } from '@/geometry/polygon';
 import { moveWall, snapWallMove } from '@/lib/wallMove';
 import { wallHeightNear } from '@/geometry/wallStyle';
 import {
   MIN_OPENING_WIDTH,
+  OPENING_GAP,
   fitOpening,
   nearestWall,
   openingSpan,
@@ -70,12 +72,14 @@ import { outset } from '@/lib/wallTrace';
 import { FRONT_HANG, TRAY_3X3, TRAY_3X5, accessoryFits, accessoryHosts, freeShelf, frontHangAt, hangBars, roomFor } from '@/lib/accessories';
 import { LAYOUT_LOCKED_MESSAGE, isLayoutKind, isLocked, itemLockedMessage } from '@/lib/locks';
 import { MIN_ZONE, resizedZone, type ZoneHandle } from '@/lib/zones';
-import { isCurved, wallArc, wallCurve } from '@/geometry/curve';
+import { fillet, isCurved, wallArc, wallCurve } from '@/geometry/curve';
 import type { CloudProject, CloudRole, SaveResult, SharedProject } from '@/lib/cloud/api';
 
 export type Tool =
   | 'select'
   | 'draw-room'
+  /** Click a wall of the room that is drawn: a corner is added there. */
+  | 'add-corner'
   /** Drag out a rectangular room. */
   | 'draw-rect'
   | 'add-pillar'
@@ -301,7 +305,21 @@ interface PlannerState {
   endGesture: () => void;
 
   // room actions
+  /**
+   * "Draw area". With no room yet: start drawing one. With one half drawn: go
+   * on with it. With a room that is drawn: nothing is thrown away — the next
+   * click on a wall adds a corner there (`redrawRoom` starts over).
+   */
   startRoom: () => void;
+  /** Throw the room's outline away and draw it again from the first corner. */
+  redrawRoom: () => void;
+  /** The 'add-corner' tool's click: a corner on the wall nearest `p`, at the spot nearest it. */
+  addCornerAt: (p: Point) => void;
+  /**
+   * Round a corner off with a curve of `radius` mm that runs smoothly into
+   * both walls: the corner becomes two, with a curved wall between them.
+   */
+  roundCorner: (cornerId: string, radius: number) => void;
   /** `snap: false` places the corner exactly (typed lengths); default follows grid snap. */
   addCorner: (p: Point, opts?: { snap?: boolean }) => void;
   setDrawLength: (text: string) => void;
@@ -326,7 +344,8 @@ interface PlannerState {
    * is on, unless `snap` is false (a typed distance).
    */
   slideWall: (cornerId: string, out: number, opts?: { snap?: boolean }) => void;
-  insertCorner: (afterCornerId: string, p: Point) => void;
+  /** `snap: false`: exactly at `p` (it is on the wall already), not on the grid. */
+  insertCorner: (afterCornerId: string, p: Point, opts?: { snap?: boolean }) => void;
   deleteCorner: (cornerId: string) => void;
   updateRoomMeta: (patch: Partial<Pick<RoomPolygon, 'wallThickness' | 'wallHeight'>>) => void;
   /** Wall `index`: its own height (null = the room's) and whether it is see-through. */
@@ -736,7 +755,11 @@ export const usePlannerStore = create<PlannerState>()(
 
         setTool: (t) =>
           set((s) => {
-            if ((t === 'draw-room' || t === 'draw-rect' || t === 'add-pillar' || t === 'add-zone' || t === 'add-partition' || t === 'add-opening') && layoutBlocked(s)) return;
+            if ((t === 'draw-room' || t === 'add-corner' || t === 'draw-rect' || t === 'add-pillar' || t === 'add-zone' || t === 'add-partition' || t === 'add-opening') && layoutBlocked(s)) return;
+            // A corner is added to a room that is there to add it to.
+            if (t === 'add-corner' && (s.project.room?.corners.length ?? 0) < 2) return;
+            // Notes are written on the plan: from the 3D view, the plan comes up for it.
+            if (t === 'add-note' && s.view.viewMode === '3d') s.view.viewMode = '2d';
             s.tool = t;
             // Tool change clears any in-progress selection that no longer applies.
             if (t !== 'select') s.selection = null;
@@ -1481,7 +1504,7 @@ export const usePlannerStore = create<PlannerState>()(
           set((s) => {
             s.view.viewMode = m;
             // Room drawing needs the 2D plan; placement tools work in both.
-            if (m === '3d' && (s.tool === 'draw-room' || s.tool === 'draw-rect')) s.tool = 'select';
+            if (m === '3d' && (s.tool === 'draw-room' || s.tool === 'add-corner' || s.tool === 'draw-rect' || s.tool === 'add-note')) s.tool = 'select';
           }),
 
         undo: () => {
@@ -1537,15 +1560,135 @@ export const usePlannerStore = create<PlannerState>()(
                 wallHeight: mm(2700),
                 openings: [],
               };
-            } else if (s.project.room.corners.length > 0) {
-              // Reset existing room when user explicitly redraws.
-              record(s);
-              s.project.room.corners = [];
-              s.project.room.closed = false;
-              s.project.room.openings = [];
+            } else if (s.project.room.closed) {
+              // The room is drawn: it is changed, not thrown away. The next click on a wall adds a corner there.
+              s.tool = 'add-corner';
+              s.selection = null;
+              return;
             }
+            // Not closed yet: go on drawing where it was left.
             s.tool = 'draw-room';
             s.selection = null;
+          }),
+
+        redrawRoom: () =>
+          set((s) => {
+            const room = s.project.room;
+            if (!room || layoutBlocked(s)) return;
+            record(s);
+            room.corners = [];
+            room.closed = false;
+            room.openings = [];
+            delete room.walls;
+            // Wall points belonged to the old walls; floor boxes stay.
+            if (s.project.electrical) s.project.electrical = s.project.electrical.filter((e) => e.position);
+            s.tool = 'draw-room';
+            s.selection = null;
+            s.drawLength = '';
+            touch(s.project);
+          }),
+
+        addCornerAt: (p) => {
+          const { project, view } = get();
+          const room = project.room;
+          if (!room || room.corners.length < 2) return;
+          const hit = nearestWall(room, p);
+          const w = hit ? wallFrame(room, hit.index) : null;
+          if (!hit || !w || hit.distance > openingReach(view.zoom)) {
+            set((s) => {
+              s.notice = info('Click on a wall to add a corner there.');
+            });
+            return;
+          }
+          if (isCurved(room, hit.index)) {
+            // On a curved wall the click itself: the corner is put on the curve.
+            get().insertCorner(hit.cornerId, p);
+          } else {
+            if (w.length < 400) {
+              set((s) => {
+                s.notice = info('That wall is too short for another corner.');
+              });
+              return;
+            }
+            // On the wall's own line, a round distance along it; never on top of a corner.
+            const step = view.snapToGrid ? view.gridSize : 1;
+            const along = Math.max(200, Math.min(w.length - 200, Math.round(hit.along / step) * step));
+            get().insertCorner(hit.cornerId, { x: (w.a.x + w.ux * along) as Mm, y: (w.a.y + w.uy * along) as Mm }, { snap: false });
+          }
+          set((s) => {
+            s.tool = 'select';
+            s.notice = null;
+          });
+        },
+
+        roundCorner: (cornerId, radius) =>
+          set((s) => {
+            const room = s.project.room;
+            if (!room || layoutBlocked(s)) return;
+            const n = room.corners.length;
+            const i = room.corners.findIndex((c) => c.id === cornerId);
+            if (i < 0 || n < 3 || (!room.closed && (i === 0 || i === n - 1))) return;
+            const prevIndex = (i - 1 + n) % n;
+            const prev = room.corners[prevIndex]!;
+            const corner = room.corners[i]!;
+            const next = room.corners[(i + 1) % n]!;
+            if (isCurved(room as RoomPolygon, prevIndex) || isCurved(room as RoomPolygon, i)) {
+              s.notice = info('One of the walls at this corner is curved already. Make it straight first, then round the corner.');
+              return;
+            }
+            const f = fillet(prev.point, corner.point, next.point, radius);
+            if (!f) {
+              s.notice = info('There is no corner to round here: the two walls run straight on.');
+              return;
+            }
+            // Each wall keeps a stretch of its own.
+            const l1 = Math.hypot(prev.point.x - corner.point.x, prev.point.y - corner.point.y);
+            const l2 = Math.hypot(next.point.x - corner.point.x, next.point.y - corner.point.y);
+            if (f.tangent > Math.min(l1, l2) - 100) {
+              // (A hair added: 6900 must not come out as 6899.99… and be cut down to 6890.)
+              const most = Math.floor(((Math.min(l1, l2) - 100) * radius) / f.tangent / 10 + 1e-6) * 10;
+              s.notice = info(
+                most >= 50
+                  ? `A radius of ${formatMm(radius)} takes up more than the walls at this corner have. The largest that fits is ${formatMm(most)}.`
+                  : 'The walls at this corner are too short to round it.',
+              );
+              return;
+            }
+            // Doors, windows and wall points where the curve goes are in its way.
+            const inWay =
+              room.openings.some(
+                (o) =>
+                  (o.wallStartCornerId === prev.id && o.offset + o.width / 2 > l1 - f.tangent - OPENING_GAP) ||
+                  (o.wallStartCornerId === corner.id && o.offset - o.width / 2 < f.tangent + OPENING_GAP),
+              ) ||
+              !!s.project.electrical?.some(
+                (e) =>
+                  (e.wallStartCornerId === prev.id && (e.offset ?? 0) > l1 - f.tangent) ||
+                  (e.wallStartCornerId === corner.id && (e.offset ?? 0) < f.tangent),
+              );
+            if (inWay) {
+              s.notice = info('A door, window or wall point is where the curve would go. Move it along its wall first, or choose a smaller radius.');
+              return;
+            }
+            record(s);
+            // The wall that leaves the corner keeps its corner (and with it its look and what is on it), a curve's length further on.
+            for (const o of room.openings) if (o.wallStartCornerId === corner.id) o.offset = (o.offset - f.tangent) as Mm;
+            for (const e of s.project.electrical ?? []) {
+              if (e.wallStartCornerId === corner.id && e.offset !== undefined) e.offset = (e.offset - f.tangent) as Mm;
+            }
+            // Out of the room at a corner that points out of it, into it at one that points in.
+            const pts = room.corners.map((c) => c.point);
+            const turn = (corner.point.x - prev.point.x) * (next.point.y - corner.point.y) - (corner.point.y - prev.point.y) * (next.point.x - corner.point.x);
+            const outward = Math.sign(turn) === (signedArea(pts) >= 0 ? 1 : -1);
+            const id = newId('cor');
+            const { curve: _curve, ...look } = room.walls?.[corner.id] ?? {};
+            corner.point = f.b;
+            room.corners.splice(i, 0, { id, point: f.a });
+            (room.walls ??= {})[id] = { ...look, curve: mm(Math.round((outward ? 1 : -1) * f.bow * 100) / 100) };
+            s.selection = { kind: 'wall', id };
+            s.multi = [];
+            s.notice = null;
+            touch(s.project);
           }),
 
         addCorner: (p, opts) =>
@@ -1720,7 +1863,7 @@ export const usePlannerStore = create<PlannerState>()(
             touch(s.project);
           }),
 
-        insertCorner: (afterCornerId, p) =>
+        insertCorner: (afterCornerId, p, opts) =>
           set((s) => {
             const room = s.project.room;
             if (!room || layoutBlocked(s)) return;
@@ -1751,7 +1894,7 @@ export const usePlannerStore = create<PlannerState>()(
               return;
             }
             record(s);
-            const snapped = maybeSnap(s.view, p);
+            const snapped = opts?.snap === false ? p : maybeSnap(s.view, p);
             const start = room.corners[idx]!.point;
             const id = newId('cor');
             room.corners.splice(idx + 1, 0, {
@@ -1855,7 +1998,8 @@ export const usePlannerStore = create<PlannerState>()(
             let curve: number | undefined;
             if (patch.curve !== undefined) {
               const w = wallFrame(room, index)!;
-              curve = Math.round(Math.max(-w.length / 2, Math.min(w.length / 2, Number(patch.curve) || 0)));
+              // To a hundredth of a millimetre: a curve set by its radius comes back as that radius.
+              curve = Math.round(Math.max(-w.length / 2, Math.min(w.length / 2, Number(patch.curve) || 0)) * 100) / 100;
               if (Math.abs(curve) < 5) curve = 0;
               const held =
                 room.openings.some((o) => o.wallStartCornerId === corner.id) ||
