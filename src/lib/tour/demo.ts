@@ -17,12 +17,15 @@ export const TOUR_SCENES: readonly TourScene[] = ['empty', 'room', 'layout', 'fi
 
 /**
  * The room: 11 × 7.5 m, the entrance in the middle of the front, a window in
- * the left wall, and the right wall bowed out a little.
+ * the left wall, the right wall bowed out a little, and the back wall clad
+ * with an offset wall that has a niche in it.
  */
 const WIDTH = 11000;
 const DEPTH = 7500;
 /** How far the right wall's middle bows out of the room, mm. */
 const BOW = 450;
+/** How high the walls are, mm. */
+const HEIGHT = 2800;
 
 /**
  * A raised platform in the back right corner: two steps up, in a floor of
@@ -40,6 +43,15 @@ const PLATFORM: FloorZone = {
   steps: 2,
   floor: { kind: 'terrazzo', tone: 'light' },
 };
+
+/**
+ * The back wall's offset wall: this far in front of it, with a niche in its
+ * left half, up to the ceiling. The proposal stands a wall rack in the niche,
+ * against the real wall, with the logo over it — and another rack against
+ * the offset wall's face, on the platform.
+ */
+const LINING = 250;
+const NICHE = { from: 400, to: 5400 };
 
 function emptyPlan(): Project {
   return {
@@ -66,14 +78,25 @@ function withRoom(): Project {
       corners: [corner('tour-c1', 0, 0), corner('tour-c2', WIDTH, 0), corner('tour-c3', WIDTH, DEPTH), corner('tour-c4', 0, DEPTH)],
       closed: true,
       wallThickness: 120 as Mm,
-      wallHeight: 2800 as Mm,
+      wallHeight: HEIGHT as Mm,
       openings: [
         // The front wall runs right to left, so its middle is the entrance's.
         { id: 'tour-entrance', kind: 'opening', wallStartCornerId: 'tour-c3', offset: (WIDTH / 2) as Mm, width: 2400 as Mm, height: 2400 as Mm, sillHeight: 0 as Mm, hinge: 'start', swing: 'in' },
         { id: 'tour-window', kind: 'window', wallStartCornerId: 'tour-c4', offset: 2600 as Mm, width: 1800 as Mm, height: 2200 as Mm, sillHeight: 900 as Mm, hinge: 'start', swing: 'in' },
+        {
+          id: 'tour-niche',
+          kind: 'niche',
+          wallStartCornerId: 'tour-c1',
+          offset: ((NICHE.from + NICHE.to) / 2) as Mm,
+          width: (NICHE.to - NICHE.from) as Mm,
+          height: HEIGHT as Mm,
+          sillHeight: 0 as Mm,
+          hinge: 'start',
+          swing: 'in',
+        },
       ],
-      // The right wall (it has no door or window in it) is a curve.
-      walls: { 'tour-c2': { curve: BOW as Mm } },
+      // The back wall has an offset wall in front of it; the right wall (it has no door or window in it) is a curve.
+      walls: { 'tour-c1': { lining: LINING as Mm }, 'tour-c2': { curve: BOW as Mm } },
     },
     zones: [PLATFORM],
   };

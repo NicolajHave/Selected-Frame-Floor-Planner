@@ -62,6 +62,14 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     scene: 'room',
     view: '2d',
+    targets: ['lining'],
+    image: { src: '/tour/niche.jpg', alt: 'The back of the shop in 3D: the wall clad with an offset wall, and a wall rack with the logo over it standing in a niche cut into it' },
+    title: 'Offset walls and niches',
+    text: 'Clad a wall with an offset wall, 100–300 mm out, and cut niches into it: fixtures then stand in the wall, not in front of it. Here the back wall has one. The panel says how much cladding it takes.',
+  },
+  {
+    scene: 'room',
+    view: '2d',
     targets: ['library'],
     title: 'The whole Frame catalogue, at true size',
     text: 'Wall units, racks, tables, podiums, logos and mannequins, with their real measures and item numbers. Click one, then place it: wall units snap to the wall and stand side by side as one rack.',

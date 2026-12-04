@@ -192,7 +192,7 @@ export function Room({
 
       {/* Offset walls, over what lies on the floor and under the walls themselves */}
       {linings.length > 0 && (
-        <g data-layer="linings" pointerEvents="none">
+        <g data-layer="linings" data-tour="lining" pointerEvents="none">
           {linings.map((l) => (
             <g key={l.key} data-lining={l.wall}>
               <path d={l.fill} fill={LINING_FILL} stroke="none" />
