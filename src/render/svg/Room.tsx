@@ -6,7 +6,11 @@ import { pxStroke } from './viewport';
 import { signedArea } from '@/geometry/polygon';
 import { cornerArc, type Turn } from '@/geometry/corners';
 import type { Corner } from '@/model/geometry';
-import { roomOutline, wallCurve, wallMiddle, wallPath } from '@/geometry/curve';
+import { liningEnds, roomOutline, wallCurve, wallLining, wallMiddle, wallPath } from '@/geometry/curve';
+import { openingSpan } from '@/geometry/openings';
+
+/** What an offset wall is filled with on the plan: built, but not the shop's own wall. */
+export const LINING_FILL = '#CFCFCB';
 
 /** The colour of a wall that is pointed out on the plan. */
 const MARK = '#B45309';
@@ -77,8 +81,56 @@ export function Room({
   const badgeShift = pxStroke(view, 44);
   const inward = signedArea(corners.map((c) => c.point)) >= 0 ? 1 : -1;
 
-  // The floor, with the curves of its walls.
+  // The floor one can stand on: with the curves of its walls, and inside their offset walls.
   const polyPoints = (closed ? roomOutline(room) : corners.map((c) => c.point)).map((p) => `${p.x},${p.y}`).join(' ');
+
+  // Offset walls: a band in front of each wall that has one, as deep as it stands out, open where a niche,
+  // a door or a window is. Two meet in a mitre; against a wall it runs up to that wall's line.
+  const linings: { key: string; wall: string; fill: string; edge: string }[] = [];
+  if (closed) {
+    corners.forEach((c, i) => {
+      const depth = wallLining(room, i);
+      const ends = depth ? liningEnds(room, i, true) : null;
+      if (!ends) return;
+      const a = c.point;
+      const b = corners[(i + 1) % corners.length]!.point;
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const ux = (b.x - a.x) / len;
+      const uy = (b.y - a.y) / len;
+      const nx = inward * -uy;
+      const ny = inward * ux;
+      const cuts = room.openings
+        // (A niche that starts above the floor is not cut out of the plan: the offset wall runs on under it.)
+        .filter((o) => o.wallStartCornerId === c.id && !(o.kind === 'niche' && o.sillHeight > 0))
+        .map((o) => openingSpan(room, o))
+        .filter((s): s is NonNullable<typeof s> => !!s)
+        .map((s) => [s.offset - s.width / 2, s.offset + s.width / 2] as const)
+        .sort((p, q) => p[0] - q[0]);
+      const at = (along: number, into: number) => `${a.x + ux * along + nx * into},${a.y + uy * along + ny * into}`;
+      // Its face: as far in front of the wall's own face (half a wall's thickness from the line it is drawn on) as it stands out.
+      const face = depth + room.wallThickness / 2;
+      const lo = Math.min(ends.back[0], ends.front[0]);
+      const hi = Math.max(ends.back[1], ends.front[1]);
+      let from = lo;
+      const piece = (to: number) => {
+        if (to - from <= 1) return;
+        const b0 = Math.max(from, ends.back[0]);
+        const b1 = Math.max(b0, Math.min(to, ends.back[1]));
+        const f0 = Math.max(from, ends.front[0]);
+        const f1 = Math.max(f0, Math.min(to, ends.front[1]));
+        // Its outline: the face, and an end where it is cut — at a niche or a door, or square at the end of its wall.
+        const edge = [`M${at(f0, face)} L${at(f1, face)}`];
+        if (from > lo || ends.square[0]) edge.push(`M${at(b0, 0)} L${at(f0, face)}`);
+        if (to < hi || ends.square[1]) edge.push(`M${at(b1, 0)} L${at(f1, face)}`);
+        linings.push({ key: `${c.id}-${Math.round(from)}`, wall: c.id, fill: `M${at(b0, 0)} L${at(f0, face)} L${at(f1, face)} L${at(b1, 0)} Z`, edge: edge.join(' ') });
+      };
+      for (const [s0, s1] of cuts) {
+        piece(Math.max(from, Math.min(hi, s0)));
+        from = Math.max(from, Math.min(hi, s1));
+      }
+      piece(hi);
+    });
+  }
 
   // A selected corner with an angle: the wall that turns when the angle is typed.
   const n = corners.length;
@@ -137,6 +189,18 @@ export function Room({
       )}
 
       {children}
+
+      {/* Offset walls, over what lies on the floor and under the walls themselves */}
+      {linings.length > 0 && (
+        <g data-layer="linings" pointerEvents="none">
+          {linings.map((l) => (
+            <g key={l.key} data-lining={l.wall}>
+              <path d={l.fill} fill={LINING_FILL} stroke="none" />
+              <path d={l.edge} fill="none" stroke="var(--wall-stroke)" strokeWidth={pxStroke(view, 1.2)} strokeLinecap="square" />
+            </g>
+          ))}
+        </g>
+      )}
 
       {/* Walls */}
       {edges.map((e) => (

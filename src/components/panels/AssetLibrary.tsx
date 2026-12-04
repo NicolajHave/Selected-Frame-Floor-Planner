@@ -349,8 +349,20 @@ function OpeningIcon({ kind }: { kind: OpeningKind }) {
   const wall = 'var(--wall-stroke, #16181A)';
   return (
     <svg width={48} height={28} viewBox="0 0 48 28" aria-hidden>
-      <line x1={0} y1={26} x2={10} y2={26} stroke={wall} strokeWidth={2} />
-      <line x1={38} y1={26} x2={48} y2={26} stroke={wall} strokeWidth={2} />
+      {kind === 'niche' ? (
+        <>
+          {/* The real wall, whole; the offset wall in front of it, cut back where the niche is. */}
+          <line x1={0} y1={26} x2={48} y2={26} stroke={wall} strokeWidth={2} />
+          <path d="M 0 17 H 12 V 25 M 36 25 V 17 H 48" fill="none" stroke={wall} strokeWidth={1} />
+          <rect x={0} y={17} width={12} height={8} fill={wall} fillOpacity={0.22} />
+          <rect x={36} y={17} width={12} height={8} fill={wall} fillOpacity={0.22} />
+        </>
+      ) : (
+        <>
+          <line x1={0} y1={26} x2={10} y2={26} stroke={wall} strokeWidth={2} />
+          <line x1={38} y1={26} x2={48} y2={26} stroke={wall} strokeWidth={2} />
+        </>
+      )}
       {kind === 'door' && (
         <>
           <line x1={10} y1={26} x2={10} y2={2} stroke={wall} strokeWidth={1.5} />

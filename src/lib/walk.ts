@@ -34,7 +34,8 @@ const toward = (from: Point, to: Point) => Math.atan2(to.y - from.y, to.x - from
 export function walkStart(room: RoomPolygon, obstacles: Polygon[] = []): WalkPose {
   const pts = room.corners.map((c) => c.point);
   const centre = polygonCentroid(pts) ?? pts[0] ?? ({ x: 0, y: 0 } as Point);
-  const entrances = [...room.openings].sort((a, b) => rank(a.kind) - rank(b.kind));
+  // (A niche is a recess in an offset wall, not a way in.)
+  const entrances = room.openings.filter((o) => o.kind !== 'niche').sort((a, b) => rank(a.kind) - rank(b.kind));
   for (const o of entrances) {
     const s = openingSpan(room, o);
     if (!s) continue;

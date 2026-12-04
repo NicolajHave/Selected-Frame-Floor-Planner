@@ -10,7 +10,7 @@ import { footprint, rectCorners } from '@/geometry/transform';
 import { openingSpan, wallFrame } from '@/geometry/openings';
 import { polygonArea } from '@/geometry/polygon';
 import { wallLengths } from '@/geometry/walls';
-import { arcAt, roomArea, roomOutline, wallArc, wallCurve, wallMiddle, wallRun, wallRuns } from '@/geometry/curve';
+import { arcAt, hasLinings, roomArea, roomOutline, wallArc, wallCurve, wallLining, wallMiddle, wallRun, wallRuns } from '@/geometry/curve';
 import { findAsset } from './assetCatalog';
 import { electricalType } from './electricalTypes';
 import { electricalAnchor } from '@/geometry/electrical';
@@ -51,6 +51,8 @@ const FOOTER = 14;
 const DIM_SPACE = 14;
 
 const WALL: [number, number, number] = [43, 46, 49];
+/** An offset wall: built in front of the shop's own wall. */
+const LINING: [number, number, number] = [207, 207, 203];
 const EL_INK: [number, number, number] = [180, 83, 9];
 const ITEM_FILL: [number, number, number] = [233, 235, 227];
 const FLOOR: [number, number, number] = [246, 244, 238];
@@ -291,7 +293,10 @@ function drawPlanPage(
 
   if (room?.closed) {
     const inner = innerOutline(room);
-    if (inner) polygon(doc, inner.map(P), FLOOR, null);
+    // Offset walls: what lies between the walls as built and the floor one can stand on.
+    const built = hasLinings(room) ? innerOutline(room, true) : null;
+    if (built) polygon(doc, built.map(P), LINING, null);
+    if (inner) polygon(doc, inner.map(P), FLOOR, built ? WALL : null, 0.15);
     drawZones(doc, project, P, GState);
     drawWalls(doc, room, P);
     drawOpenings(doc, room, P, scale);
@@ -561,7 +566,8 @@ function drawWalls(doc: JsPdf, room: RoomPolygon, P: (p: Point) => readonly [num
     const w = wallFrame(room, i);
     if (!w) continue;
     const holes = room.openings
-      .filter((o) => o.wallStartCornerId === room.corners[i]!.id)
+      // (A niche is a recess in the offset wall in front: the wall itself is whole behind it.)
+      .filter((o) => o.wallStartCornerId === room.corners[i]!.id && o.kind !== 'niche')
       .map((o) => openingSpan(room, o))
       .filter((s): s is NonNullable<typeof s> => !!s)
       .sort((a, b) => a.offset - b.offset);
@@ -626,6 +632,24 @@ function drawOpenings(doc: JsPdf, room: RoomPolygon, P: (p: Point) => readonly [
     const s = openingSpan(room, o);
     if (!s) continue;
     const at = (p: Point, d: number) => pt(p.x + s.nx * d, p.y + s.ny * d);
+    if (o.kind === 'niche') {
+      // A niche shows in the offset wall's outline; one that starts above the floor is dashed in over it.
+      const face = half + wallLining(room, s.index);
+      if (face <= half) continue;
+      if (o.sillHeight > 0) {
+        doc.setLineWidth(0.15);
+        doc.setLineDashPattern([1.2, 0.8], 0);
+        const box = [at(s.p1, half), at(s.p1, face), at(s.p2, face), at(s.p2, half)].map(P);
+        doc.lines(box.slice(1).map(([x, y], k) => [x - box[k]![0], y - box[k]![1]]), box[0]![0], box[0]![1], [1, 1], 'S', true);
+        doc.setLineDashPattern([], 0);
+      }
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6);
+      doc.setTextColor(...MUTED);
+      // Its width, outside the wall: what stands in the niche would hide it anywhere inside.
+      doc.text(`Niche ${num(s.width)}`, ...P(at(s.center, -(half + 2.6 * scale))), { align: 'center', baseline: 'middle' });
+      continue;
+    }
     doc.setLineWidth(0.3);
     doc.setLineDashPattern([], 0);
     for (const p of [s.p1, s.p2]) doc.line(...P(at(p, -half)), ...P(at(p, half)));

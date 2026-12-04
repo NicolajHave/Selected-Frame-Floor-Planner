@@ -1,13 +1,13 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useStage } from './stage';
 import type { RoomPolygon } from '@/model/objects';
 import { openingSpan, wallFrame } from '@/geometry/openings';
 import { wallHeightOf, wallStyle } from '@/geometry/wallStyle';
-import { flatRoom, wallOf } from '@/geometry/curve';
+import { liningEnds, shellRoom, wallLining, wallOf } from '@/geometry/curve';
 import { DEFAULT_WALL_COLOR, wallColorOf } from '@/lib/finishes';
 import { MM } from '../units';
 
@@ -23,6 +23,25 @@ interface Piece {
   y1: number;
   /** A window pane. */
   glass?: boolean;
+  /** A piece of an offset wall: not a box but what stands on these four points of the floor (its ends are cut to the walls beside it). */
+  solid?: THREE.BufferGeometry;
+}
+
+/** What stands on the four-sided patch `quad` of the floor (scene metres: x, z) from `y0` up to `y1`. */
+function prism(quad: [number, number][], y0: number, y1: number): THREE.BufferGeometry {
+  const at = (k: number, y: number): [number, number, number] => [quad[k]![0], y, quad[k]![1]];
+  const tris: [number, number, number][] = [];
+  const face = (a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number]) => tris.push(a, b, c, a, c, d);
+  face(at(0, y0), at(1, y0), at(2, y0), at(3, y0));
+  face(at(3, y1), at(2, y1), at(1, y1), at(0, y1));
+  for (let k = 0; k < 4; k++) {
+    const j = (k + 1) % 4;
+    face(at(k, y0), at(k, y1), at(j, y1), at(j, y0));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Where a wall is and which way is outside, in scene metres, for the cutaway. */
@@ -48,8 +67,9 @@ interface WallSide {
  * A wall is the colour chosen for the room's walls, or its own (lib/finishes).
  */
 export function Walls({ room: real }: { room: RoomPolygon }) {
-  // A curved wall stands as the short straight walls it is drawn with, each cut away on its own as the camera turns.
-  const room = flatRoom(real);
+  // The room as it is built. A curved wall stands as the short straight walls it is drawn with, each cut away on its own
+  // as the camera turns; an offset wall is a slab in front of its wall, with its niches cut out of it.
+  const room = shellRoom(real);
   const groups = useRef<(THREE.Group | null)[]>([]);
   const stage = useStage();
   const thickness = room.wallThickness * MM;
@@ -81,11 +101,46 @@ export function Walls({ room: real }: { room: RoomPolygon }) {
         });
       };
 
-      const holes = room.openings
+      const cuts = room.openings
         .filter((o) => o.wallStartCornerId === room.corners[i]!.id)
         .map((o) => ({ o, span: openingSpan(room, o)! }))
         .filter((h) => h.span)
         .sort((p, q) => p.span.offset - q.span.offset);
+      // A niche is cut out of the offset wall only: the wall itself is whole behind it.
+      const holes = cuts.filter((h) => h.o.kind !== 'niche');
+
+      // The offset wall: a slab from the wall's face to its own, as long as the wall, open where a niche,
+      // a door or a window is (with what is over and under those, as in the wall).
+      const own = wallOf(real, i, true);
+      const lining = wallLining(real, own);
+      const ends = lining > 0 ? liningEnds(real, own) : null;
+      if (ends) {
+        // From the wall's face to its own; at either end cut to the wall beside it (square, or along a slanting one).
+        const point = (along: number, into: number): [number, number] => [(w.a.x + w.ux * along + w.nx * into) * MM, (w.a.y + w.uy * along + w.ny * into) * MM];
+        const slab = (key: string, from: number, to: number, y0: number, y1: number) => {
+          const b0 = Math.max(from, ends.back[0]);
+          const b1 = Math.min(to, ends.back[1]);
+          const f0 = Math.max(from, ends.front[0]);
+          const f1 = Math.min(to, ends.front[1]);
+          if ((b1 - b0 < 1 && f1 - f0 < 1) || y1 - y0 < 1) return;
+          const quad = [point(b0, half), point(Math.max(b0, b1), half), point(Math.max(f0, f1), half + lining), point(f0, half + lining)];
+          out.push({ wall: w.index, key: `${w.index}-${key}`, cx: 0, cz: 0, rotY: 0, length: 0, y0: y0 * MM, y1: y1 * MM, solid: prism(quad, y0 * MM, y1 * MM) });
+        };
+        // (Round an outside corner it begins before its wall does, to meet the offset wall beside it.)
+        const hi = Math.max(ends.back[1], ends.front[1]);
+        let at = Math.min(ends.back[0], ends.front[0]);
+        cuts.forEach(({ o, span }, k) => {
+          const from = Math.max(at, span.offset - span.width / 2);
+          const to = Math.min(hi, span.offset + span.width / 2);
+          const top = Math.min(o.height, H);
+          const bottom = Math.min(o.sillHeight, top);
+          slab(`lining${k}`, at, from, 0, H);
+          slab(`lining-over${k}`, from, to, top, H);
+          slab(`lining-under${k}`, from, to, 0, bottom);
+          at = Math.max(at, to);
+        });
+        slab('lining-end', at, hi, 0, H);
+      }
 
       let cursor = -half;
       holes.forEach(({ o, span }, k) => {
@@ -102,7 +157,10 @@ export function Walls({ room: real }: { room: RoomPolygon }) {
       push('end', cursor, w.length + half, 0, H);
     }
     return out;
-  }, [room]);
+  }, [room, real]);
+
+  // (The pieces of the offset walls are built here, so they are thrown away here.)
+  useEffect(() => () => pieces.forEach((p) => p.solid?.dispose()), [pieces]);
 
   const sides = useMemo(
     () =>
@@ -121,7 +179,7 @@ export function Walls({ room: real }: { room: RoomPolygon }) {
       if (!g || !side) return;
       const outside = (camera.position.x - side.mx) * side.nx + (camera.position.z - side.mz) * side.nz;
       // A staged picture names a wall of the room as it is drawn: every piece of it shows.
-      g.visible = stage && stage.onlyWall !== null ? wallOf(real, i) === stage.onlyWall : outside <= 0;
+      g.visible = stage && stage.onlyWall !== null ? wallOf(real, i, true) === stage.onlyWall : outside <= 0;
     });
   });
 
@@ -135,22 +193,28 @@ export function Walls({ room: real }: { room: RoomPolygon }) {
     <group>
       {[...byWall].map(([wall, list]) => (
         <group key={wall} ref={(g) => { groups.current[wall] = g; }}>
-          {list.map((p) => (
-            <mesh
-              key={p.key}
-              position={[p.cx, (p.y0 + p.y1) / 2, p.cz]}
-              rotation={[0, p.rotY, 0]}
-              castShadow={!p.glass}
-              receiveShadow
-            >
-              <boxGeometry args={[p.length, p.y1 - p.y0, p.glass ? thickness * 0.15 : thickness]} />
-              {p.glass ? (
-                <meshStandardMaterial color="#CFE3EA" transparent opacity={0.35} roughness={0.05} />
-              ) : (
-                <meshStandardMaterial color={colorOf(wall)} roughness={0.9} metalness={0} />
-              )}
-            </mesh>
-          ))}
+          {list.map((p) =>
+            p.solid ? (
+              <mesh key={p.key} geometry={p.solid} castShadow receiveShadow userData={{ lining: true }}>
+                <meshStandardMaterial color={colorOf(wall)} roughness={0.9} metalness={0} side={THREE.DoubleSide} />
+              </mesh>
+            ) : (
+              <mesh
+                key={p.key}
+                position={[p.cx, (p.y0 + p.y1) / 2, p.cz]}
+                rotation={[0, p.rotY, 0]}
+                castShadow={!p.glass}
+                receiveShadow
+              >
+                <boxGeometry args={[p.length, p.y1 - p.y0, p.glass ? thickness * 0.15 : thickness]} />
+                {p.glass ? (
+                  <meshStandardMaterial color="#CFE3EA" transparent opacity={0.35} roughness={0.05} />
+                ) : (
+                  <meshStandardMaterial color={colorOf(wall)} roughness={0.9} metalness={0} />
+                )}
+              </mesh>
+            ),
+          )}
         </group>
       ))}
     </group>

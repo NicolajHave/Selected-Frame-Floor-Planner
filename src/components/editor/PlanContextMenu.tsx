@@ -12,7 +12,7 @@ import { groupOf, wholeGroup } from '@/lib/group';
 import { itemMount } from '@/lib/racks';
 import { centreOnWallMove } from '@/lib/wallCentre';
 import { wallFrame } from '@/geometry/openings';
-import { isCurved } from '@/geometry/curve';
+import { isCurved, wallLining } from '@/geometry/curve';
 
 const QUARTER_TURN = Math.PI / 2;
 
@@ -188,7 +188,7 @@ function menuFor(hit: PlanHit, world: Point): Item[][] {
     const onWall: Point = w
       ? { x: (w.a.x + w.ux * hit.along) as Mm, y: (w.a.y + w.uy * hit.along) as Mm }
       : world;
-    const place = (kind: 'door' | 'double-door' | 'window' | 'opening') => () => {
+    const place = (kind: 'door' | 'double-door' | 'window' | 'opening' | 'niche') => () => {
       store().pickOpening(kind);
       store().addOpeningAt(onWall);
     };
@@ -198,6 +198,8 @@ function menuFor(hit: PlanHit, world: Point): Item[][] {
         { label: 'Add double door here', run: place('double-door'), disabled: layoutLocked },
         { label: 'Add window here', run: place('window'), disabled: layoutLocked },
         { label: 'Add opening here', run: place('opening'), disabled: layoutLocked },
+        // (Only a wall with an offset wall takes a niche.)
+        ...(wallLining(room, hit.index) ? [{ label: 'Add niche here', run: place('niche'), disabled: layoutLocked }] : []),
       ],
       [
         { label: 'Add corner here', run: () => store().insertCorner(hit.cornerId, onWall), disabled: layoutLocked },

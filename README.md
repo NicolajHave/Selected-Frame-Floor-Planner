@@ -100,6 +100,36 @@ URL. No environment variables are needed.
    panel, and a double-click on a wall); "Start over instead" in the
    banner is how the room is drawn anew. A room that was not closed
    yet is gone on with.
+   **Offset walls and niches**: cladding or a false wall built in
+   front of the shop's real wall, to set niches into so fixtures look
+   built into the wall. Draw the real walls as they are; then select a
+   wall and give it an **Offset wall** — how far it stands out from the
+   wall (100, 200 and 300 mm are one click; 20–2,000 mm can be typed),
+   wall by wall, or **The same on every solid wall**. At a wide corner
+   it is cut square where its wall ends; at a right or sharp corner it
+   runs on to the wall beside it; and two offset walls meet in a mitre
+   at any corner, round an outside corner too. **+ Niche** in that section
+   (or "Niche" in the library's doors and windows, or a right-click on
+   the wall) cuts a recess in it back to the real wall: 1,600 wide and
+   from the floor to 2,400 until its width, height, bottom and place
+   along the wall are changed in its panel or dragged on the plan. The
+   room to stand in follows: fixtures snap to the offset wall's face
+   or, in a niche, to the real wall behind it, a niche is exactly as
+   wide between its sides as it says, and the layout check counts the
+   offset wall as wall. A niche whose bottom is above the floor is a
+   recess only — the floor ends at the face under it (dashed on the
+   plan). The wall's panel says what it takes to build: the face's
+   length and height, the **panel to clad it** in m² (less its niches,
+   doors and windows) and the floor it stands on. The floor area in
+   the summary stays that of the room as built. Doors and windows in
+   the wall go through the offset wall too; wall points sit on its
+   face. A curved wall and an open side take none, and a wall is not
+   curved or opened while it has one. Drawn on the plan and in the PDF
+   as a grey band, built in the 3D view and the elevations; taken off
+   again with **Take it off** (its niches go with it). Kept as
+   `lining` on the wall's settings and as openings of kind `niche`;
+   `flatRoom(room)` is the room to stand in (with offset walls and
+   niches), `shellRoom(room)` the room as built (geometry/curve.ts).
    **Click a corner** to type its angle (the one
    inside the room): choose which of its two walls turns — it is marked
    on the plan — and it turns about the corner, its far end following

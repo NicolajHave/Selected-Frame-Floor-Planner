@@ -51,9 +51,17 @@ export interface WallStyle {
    * corners. Absent or 0: a straight wall.
    */
   curve?: Mm;
+  /**
+   * An offset wall in front of this wall (geometry/curve.ts): a second wall
+   * — cladding, a false wall — whose face stands this many mm in front of
+   * the real wall's. Cut square where the wall ends; niches (openings of
+   * kind 'niche') are recesses in it, back to the real wall.
+   */
+  lining?: Mm;
 }
 
-export type OpeningKind = 'door' | 'double-door' | 'opening' | 'window';
+/** 'niche': a recess in a wall's offset wall (`WallStyle.lining`) — the real wall is not cut. */
+export type OpeningKind = 'door' | 'double-door' | 'opening' | 'window' | 'niche';
 
 /**
  * A hole in a wall. It is anchored to the wall's start corner rather than a
