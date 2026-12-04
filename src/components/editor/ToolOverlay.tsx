@@ -36,7 +36,7 @@ export function ToolOverlay() {
 
   if (tool === 'add-corner') {
     return (
-      <Banner>
+      <Banner through>
         <AddCornerPanel />
       </Banner>
     );
@@ -106,29 +106,36 @@ export function ToolOverlay() {
   return <Banner>{hint}</Banner>;
 }
 
-function Banner({ children }: { children: React.ReactNode }) {
+/** `through`: clicks pass through the banner to the plan under it (its own buttons take theirs). */
+function Banner({ children, through }: { children: React.ReactNode; through?: boolean }) {
   return (
     <div className="pointer-events-none absolute left-1/2 top-14 -translate-x-1/2 max-[900px]:bottom-16 max-[900px]:top-auto max-[900px]:w-[calc(100%-24px)] max-[900px]:text-center">
-      <div className="pointer-events-auto rounded-[2px] border border-wall-200 bg-wall-50/95 px-3 py-1.5 text-[11px] text-ink-700 shadow-panel backdrop-blur-sm">
+      <div
+        className={`${through ? 'pointer-events-none' : 'pointer-events-auto'} rounded-[2px] border border-wall-200 bg-wall-50/95 px-3 py-1.5 text-[11px] text-ink-700 shadow-panel backdrop-blur-sm`}
+      >
         {children}
       </div>
     </div>
   );
 }
 
-/** With a room already drawn, "Draw area" adds to it: a click on a wall is a new corner. Starting over is a choice, not what happens. */
+/**
+ * With a room already drawn, "Draw area" adds to it: a click on a wall is a
+ * new corner. Starting over is a choice, not what happens. One short line,
+ * and clicks go through it: the wall to click may lie right under it.
+ */
 function AddCornerPanel() {
   const redrawRoom = usePlannerStore((s) => s.redrawRoom);
   return (
-    <div className="flex flex-wrap items-center gap-3 py-0.5" data-testid="add-corner-panel">
+    <div className="flex items-center gap-3 whitespace-nowrap py-0.5 max-[900px]:flex-wrap max-[900px]:whitespace-normal" data-testid="add-corner-panel">
       <span>
-        The room is drawn: <b className="font-medium text-ink-900">click a wall to add a corner there</b>, then drag it into place. Esc stops.
+        <b className="font-medium text-ink-900">Click a wall to add a corner there.</b> Esc stops.
       </span>
       <button
         onClick={() => {
           if (window.confirm('Draw the room again from the first corner? The walls, doors and windows you have drawn are removed (Undo brings them back).')) redrawRoom();
         }}
-        className="text-[11px] text-ink-500 underline underline-offset-2 hover:text-ink-900"
+        className="pointer-events-auto text-[11px] text-ink-500 underline underline-offset-2 hover:text-ink-900"
       >
         Start over instead
       </button>

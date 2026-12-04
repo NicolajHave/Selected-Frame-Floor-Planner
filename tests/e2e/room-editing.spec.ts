@@ -16,7 +16,7 @@ test('"Draw area" with a room already drawn adds a corner to it; starting over i
 
   // Draw area: the room stays, and the planner waits for a click on a wall.
   await page.getByRole('button', { name: 'Draw area' }).click();
-  await expect(page.getByTestId('add-corner-panel')).toContainText('click a wall to add a corner there');
+  await expect(page.getByTestId('add-corner-panel')).toContainText('Click a wall to add a corner there');
   expect((await room(page)).corners).toHaveLength(4);
   expect((await room(page)).openings).toHaveLength(1);
 
@@ -45,6 +45,15 @@ test('"Draw area" with a room already drawn adds a corner to it; starting over i
   r = await room(page);
   expect(r.corners).toHaveLength(6);
   expect(r.corners.some((c: { point: { x: number; y: number } }) => c.point.x === box.maxX && c.point.y === box.minY + 2000)).toBe(true);
+
+  // The banner is one short line above the room: the top wall right under it can be clicked (and a click on the banner's text goes through it).
+  await page.getByRole('button', { name: 'Draw area' }).click();
+  const banner = (await page.getByTestId('add-corner-panel').boundingBox())!;
+  const under = { x: banner.x + 30, y: (await toScreen(page, 0, box.minY)).y };
+  await page.mouse.click(under.x, under.y);
+  expect((await room(page)).corners).toHaveLength(7);
+  await page.keyboard.press('Control+z');
+  expect((await room(page)).corners).toHaveLength(6);
 
   // Esc puts the tool down without adding anything.
   await page.getByRole('button', { name: 'Draw area' }).click();
